@@ -75,3 +75,4 @@ Step 7 (learners trained on the RCT) was dropped before evaluation; see PREREG Â
 - Zhong et al., *DESCN: Deep Entire Space Cross Networks for Individual Treatment Effect Estimation*, KDD 2022 (arXiv:2207.09920).
 - Downloaded from the scikit-uplift release. Both the scikit-uplift sha256 and the authors' md5 are verified.
 - The data is **not** redistributed here; `make download` fetches it.
+- Code: MIT ([`LICENSE`](LICENSE)). The licence covers the code only, not the dataset.
