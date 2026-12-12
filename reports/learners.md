@@ -55,6 +55,8 @@
 | 12 | 63 | 2000 | 600 | 0.08245 | 0.143 |
 
 ## 4. Cấu hình được chọn, so trên cùng phần giữ lại
+**Không dùng bảng này để kết luận mô hình nào tốt hơn.** (1) Số của DR và T là max trong 12 cấu hình trên chính phần giữ lại này nên lạc quan (winner's curse); P(mua) chọn theo log loss nên không. (2) Γ dùng μ học trên cùng phần học và e bị cắt, nên thước chấm thiên về mô hình giống μ (PREREG mục 11.3). Chỉ RCT (Bước 8) trả lời câu hỏi này.
+
 | Mô hình | Cấu hình | Lợi ích top 30% / 100 khách | SE |
 |---|---:|---:|---:|
 | DR-learner | #3 | 0.212 | 0.044 |

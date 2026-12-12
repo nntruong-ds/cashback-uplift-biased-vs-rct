@@ -16,7 +16,8 @@ import pandas as pd
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import StratifiedKFold
 
-from cbu.config import load_config, set_seed
+from cbu.config import set_seed
+from cbu.prereg import locked_config
 
 N_FEATURES = 83
 FEATS = [f"f{i}" for i in range(N_FEATURES)]
@@ -48,6 +49,17 @@ def smd_table(train: pd.DataFrame, rct: pd.DataFrame) -> pd.DataFrame:
         "train_vs_rct": smd(train[FEATS].to_numpy(), rct[FEATS].to_numpy()),
         "train_c_vs_rct": smd(arm(train, 0), rct[FEATS].to_numpy()),
     })
+
+
+def smd_z2(smd_values: np.ndarray, n_t: int, n_c: int) -> dict:
+    """SMD chia cho sai số chuẩn của nó khi gán ngẫu nhiên theo dòng (√(1/n_t + 1/n_c)) → z.
+
+    Gán theo dòng: z² trung bình ≈ 1. Gán theo cụm m dòng gần giống nhau: z² ≈ m (cận trên của design effect).
+    Bỏ feature hằng (SMD = 0). Bản "trung vị" ít nhạy với vài feature cực đoan: trung vị z² / 0,455.
+    """
+    z = np.asarray(smd_values)[np.asarray(smd_values) != 0] / np.sqrt(1 / n_t + 1 / n_c)
+    return {"se": np.sqrt(1 / n_t + 1 / n_c), "n": len(z), "mean": float(np.mean(z ** 2)),
+            "median": float(np.median(z ** 2) / 0.455), "over3": int((np.abs(z) > 3).sum())}
 
 
 def share_ci(k: int, n: int) -> tuple[float, float, float]:
@@ -171,6 +183,10 @@ def write_report(path: Path, r: dict, thr: float) -> None:
         "",
         f"- Kiểm tra PREREG mục 7.1 (cân bằng trong RCT, max |SMD| < {thr}): "
         f"**{'QUA' if r['balance_ok'] else 'KHÔNG QUA'}**.",
+        f"- Nhưng với n lớn, ngưỡng {thr} rất lỏng. Nếu gán ngẫu nhiên theo dòng, SMD trong RCT chỉ dao động "
+        f"với sai số chuẩn {r['z2']['se']:.4f}. Đo được: z² trung bình **{r['z2']['mean']:.1f}** "
+        f"(qua trung vị {r['z2']['median']:.1f}; gán theo dòng thì ≈ 1), {r['z2']['over3']}/{r['z2']['n']} feature "
+        "có |z| > 3 → dấu hiệu các dòng **không độc lập** (Bước 4; PREREG mục 11.1).",
         "- Chi tiết từng feature: `reports/smd.csv`; hình: `reports/figures/smd.png`.",
         "",
         "## 3. Domain classifier: phân biệt train với RCT chỉ từ feature",
@@ -199,7 +215,7 @@ def write_report(path: Path, r: dict, thr: float) -> None:
 
 
 def main(cfg: dict | None = None) -> dict:
-    cfg = cfg or load_config()
+    cfg = cfg or locked_config()  # chạy thật: kiểm PREREG trước khi đọc dữ liệu
     seed, d = cfg["seed"], cfg["diagnose"]
     threads = cfg["duckdb"]["threads"]
     set_seed(seed)
@@ -223,6 +239,7 @@ def main(cfg: dict | None = None) -> dict:
     base = base_rates(train, rct, dom_c["p_train"], d["domain_clip"], d["lgbm"], seed, threads)
 
     r = {"share": share, "smd": tab, "balance_ok": bool(tab.rct_t_vs_c.abs().max() < thr),
+         "z2": smd_z2(tab.rct_t_vs_c.to_numpy(), share["rct"]["k"], share["rct"]["n"] - share["rct"]["k"]),
          "domain_auc": dom["auc"], "domain_auc_c": dom_c["auc"], "top_domain": top, "base": base}
     rep.mkdir(parents=True, exist_ok=True)
     tab.round(4).to_csv(rep / "smd.csv", index=False)

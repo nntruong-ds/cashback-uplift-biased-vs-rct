@@ -19,3 +19,5 @@ Cột = giả định nhóm được chọn có tỷ lệ mua nền gấp bao nh
 | 50% | 0.118 | 0.117 | 0.116 | — |
 
 Đây là xấp xỉ để lập kế hoạch (bỏ qua chính hiệu ứng voucher). Bước 9 sẽ so với độ rộng CI bootstrap thật.
+
+**Giả định các dòng độc lập.** Nếu voucher được gán theo cụm (PREREG mục 11.1) thì MDE thật lớn hơn √deff lần: gấp 1,41 lần ở deff = 2, gấp 2 lần ở deff = 4.

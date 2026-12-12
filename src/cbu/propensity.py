@@ -15,7 +15,8 @@ import pandas as pd
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import StratifiedKFold
 
-from cbu.config import load_config, set_seed
+from cbu.config import set_seed
+from cbu.prereg import locked_config
 from cbu.diagnose import FEATS, ess, make_lgbm, smd
 
 
@@ -151,9 +152,14 @@ def write_report(path: Path, r: dict) -> None:
         f"| LightGBM với is_treat bị xáo trộn | {r['rct']['perm']:.3f} | ≈ 0,5 |",
         f"| Dòng gần nhất cùng nhóm | **{r['rct']['nn_agree']:.1%}** | {r['rct']['nn_random']:.1%} |",
         "",
-        "Trung bình hai nhóm cân bằng (Bước 3) và quan hệ tuyến tính gần 0, nhưng những dòng **gần giống nhau** "
-        "thường cùng nhóm. Dấu hiệu voucher được gán theo một đơn vị lớn hơn dòng (vd theo người dùng, "
-        "mỗi người nhiều dòng). Hệ quả: dòng không độc lập → CI bootstrap theo dòng có thể **hẹp quá mức**.",
+        "Quan hệ tuyến tính gần 0, nhưng những dòng **gần giống nhau** thường cùng nhóm. Hai cách giải thích:",
+        "- **Gán theo cụm** (vd theo người dùng, mỗi người nhiều dòng): ước lượng vẫn không chệch, nhưng "
+        "CI bootstrap theo dòng **hẹp quá mức**. Đây là cách giải thích được ủng hộ hơn: tín hiệu nằm ở vùng rất nhỏ "
+        "(AUC tụt khi buộc lá lớn hơn), không ở quan hệ trơn với feature.",
+        "- **Gán phụ thuộc feature** (không ngẫu nhiên): khi đó chênh hai nhóm trong RCT có thể **chệch**. "
+        "Không loại trừ được hoàn toàn khi không có mã người dùng.",
+        "",
+        "Mức độ và cách báo: PREREG mục 11.1.",
         "",
         "## 2. Vùng chồng lấn",
         "| Mức cắt c | Trong [c, 1−c] — toàn bộ | nhóm nhận | nhóm không nhận | e < c | e > 1−c |",
@@ -184,7 +190,7 @@ def write_report(path: Path, r: dict) -> None:
 
 
 def main(cfg: dict | None = None) -> dict:
-    cfg = cfg or load_config()
+    cfg = cfg or locked_config()  # chạy thật: kiểm PREREG trước khi đọc dữ liệu
     seed, p, pr = cfg["seed"], cfg["propensity"], cfg["prereg"]
     threads, folds, clip = cfg["duckdb"]["threads"], pr["crossfit_folds"], pr["propensity_clip"][0]
     set_seed(seed)

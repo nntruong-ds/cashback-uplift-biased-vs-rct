@@ -4,11 +4,13 @@ Chạy: python -m cbu.prereg   (hoặc make prereg)
 
 Không đọc dữ liệu. Chỉ dùng cỡ mẫu và tỷ lệ mua của nhóm KHÔNG nhận voucher trong RCT,
 đều lấy từ bảng tác giả công bố → không nhìn thấy hiệu quả voucher.
-Bước 8 gọi check_locked() trước khi đánh giá: config bị sửa lệch PREREG thì dừng.
+Mọi bước từ Bước 3 lấy config qua locked_config(): config lệch PREREG, mục 1–10 bị sửa so với commit
+khoá, hoặc seed khác seed đã khoá → dừng trước khi đọc dữ liệu.
 """
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -17,6 +19,7 @@ from scipy.stats import norm
 from cbu.config import ROOT, load_config
 
 PREREG = ROOT / "PREREG.md"
+LOCK_COMMIT = "0367556"  # commit khoá PREREG (Bước 2)
 _BLOCK = re.compile(r"<!-- LOCKED:BEGIN -->\s*```yaml\n(.*?)```\s*<!-- LOCKED:END -->", re.S)
 
 
@@ -50,6 +53,35 @@ def check_locked(cfg: dict, path: Path = PREREG) -> None:
              for k in sorted(set(locked) | set(cur)) if locked.get(k) != cur.get(k)]
     if diffs:
         raise PreregMismatch("config.yaml lệch PREREG.md ở: " + "; ".join(diffs))
+
+
+def frozen_part(text: str) -> str:
+    """Phần không được sửa sau khi khoá: từ mục 1 tới hết khối LOCKED (trước mục 11)."""
+    return text[text.index("## 1. "):text.index("## 11. ")]
+
+
+def check_frozen(path: Path = PREREG, commit: str = LOCK_COMMIT) -> None:
+    """So mục 1–10 + khối LOCKED với đúng bản trong commit khoá (git), không phải với chính file đang mở.
+
+    Sửa cả config lẫn PREREG.md cho khớp nhau thì check_locked vẫn qua — hàm này bắt được trường hợp đó.
+    """
+    old = subprocess.run(["git", "-C", str(path.parent), "show", f"{commit}:{path.name}"],
+                         capture_output=True, text=True, check=True).stdout
+    if frozen_part(old) != frozen_part(path.read_text(encoding="utf-8")):
+        raise PreregMismatch(f"{path.name}: mục 1–10 hoặc khối LOCKED khác bản trong commit khoá {commit}")
+
+
+def locked_config() -> dict:
+    """Config cho mọi lần chạy thật từ Bước 3: kiểm đủ ba điều rồi mới trả về.
+
+    Test truyền config giả thẳng vào main(cfg) nên không đi qua hàm này.
+    """
+    cfg = load_config()
+    check_locked(cfg)
+    check_frozen()
+    if cfg["seed"] != cfg["prereg"]["seed"]:
+        raise PreregMismatch(f"seed {cfg['seed']} khác seed đã khoá {cfg['prereg']['seed']}")
+    return cfg
 
 
 def _z(alpha: float, power: float) -> float:
@@ -129,14 +161,19 @@ def write_report(path: Path, t: dict) -> None:
         "",
         "Đây là xấp xỉ để lập kế hoạch (bỏ qua chính hiệu ứng voucher). "
         "Bước 9 sẽ so với độ rộng CI bootstrap thật.",
+        "",
+        "**Giả định các dòng độc lập.** Nếu voucher được gán theo cụm (PREREG mục 11.1) thì MDE thật lớn hơn "
+        "√deff lần: gấp 1,41 lần ở deff = 2, gấp 2 lần ở deff = 4.",
     ]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def main(cfg: dict | None = None) -> dict:
-    cfg = cfg or load_config()
-    check_locked(cfg)
-    print("OK  config.yaml khớp khối LOCKED của PREREG.md")
+    if cfg is None:
+        cfg = locked_config()
+        print(f"OK  config.yaml khớp khối LOCKED; mục 1–10 giống commit khoá {LOCK_COMMIT}; seed đúng")
+    else:
+        check_locked(cfg)
     t = power_table(cfg)
     rep = cfg["paths"]["reports"]
     rep.mkdir(parents=True, exist_ok=True)

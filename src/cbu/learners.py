@@ -20,9 +20,9 @@ from sklearn.metrics import log_loss
 from sklearn.model_selection import train_test_split
 
 from cbu.ate import aipw_pseudo, crossfit_outcome
-from cbu.config import load_config, set_seed
+from cbu.config import set_seed
 from cbu.diagnose import FEATS, make_lgbm
-from cbu.prereg import check_locked
+from cbu.prereg import locked_config
 from cbu.propensity import crossfit_propensity
 
 MODELS = {"dr_learner": "DR-learner", "t_learner": "T-learner", "p_buy": "P(mua)"}
@@ -125,7 +125,7 @@ def plot_curves(curves: dict, budgets: list[float], k: float, out: Path) -> None
         ax.plot([100 * b for b in budgets], g, color=colors[m], lw=2, marker="o", ms=4, label=MODELS[m])
     ax.set_xlabel("ngân sách: % khách được hoàn tiền (vạch đứt = 30%, so sánh chính)", color=ink)
     ax.set_ylabel("chuyển đổi tăng thêm / 100 khách\nso với chọn ngẫu nhiên", color=ink)
-    ax.set_title("Train, 20% giữ lại (thiên lệch, chỉ để chọn cấu hình — đáp án ở RCT, Bước 8)",
+    ax.set_title("Train, 20% giữ lại — chỉ để chọn cấu hình; đỉnh ở 30% một phần do chọn đúng tại k = 30%",
                  color=ink, fontsize=10, loc="left")
     ax.set_xlim(0, 102)
     ax.grid(axis="y", color="#e6e5e1", lw=0.6)
@@ -176,6 +176,11 @@ def write_report(path: Path, r: dict) -> None:
         *table(r["rows"]["p_buy"], r["best"]["p_buy"], [("logloss", "{:.5f}"), ("gain", "{:.3f}")]),
         "",
         "## 4. Cấu hình được chọn, so trên cùng phần giữ lại",
+        "**Không dùng bảng này để kết luận mô hình nào tốt hơn.** (1) Số của DR và T là max trong 12 cấu hình "
+        "trên chính phần giữ lại này nên lạc quan (winner's curse); P(mua) chọn theo log loss nên không. "
+        "(2) Γ dùng μ học trên cùng phần học và e bị cắt, nên thước chấm thiên về mô hình giống μ "
+        "(PREREG mục 11.3). Chỉ RCT (Bước 8) trả lời câu hỏi này.",
+        "",
         "| Mô hình | Cấu hình | Lợi ích top 30% / 100 khách | SE |",
         "|---|---:|---:|---:|",
         *[f"| {MODELS[m]} | #{r['best'][m] + 1} | {r['chosen'][m][0]:.3f} | {r['chosen'][m][1]:.3f} |" for m in MODELS],
@@ -205,7 +210,7 @@ def top_gain(model, n: int = 8) -> list[tuple[str, float]]:
 
 
 def main(cfg: dict | None = None) -> dict:
-    cfg = cfg or load_config()
+    cfg = cfg or locked_config()  # chạy thật: kiểm PREREG trước khi đọc dữ liệu
     L, pr = cfg["learners"], cfg["prereg"]
     seed, threads, folds = cfg["seed"], cfg["duckdb"]["threads"], pr["crossfit_folds"]
     clip, k = pr["propensity_clip"], pr["primary"]["budget"]
@@ -290,6 +295,4 @@ def main(cfg: dict | None = None) -> dict:
 
 
 if __name__ == "__main__":
-    _cfg = load_config()
-    check_locked(_cfg)  # config lệch PREREG thì dừng trước khi học
-    main(_cfg)
+    main()

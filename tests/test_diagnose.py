@@ -68,3 +68,13 @@ def test_main_finds_selection_in_train_and_balance_in_rct(cfg):
     rep = cfg["paths"]["reports"]
     for f in ["diagnostics.md", "smd.csv", "figures/smd.png"]:
         assert (rep / f).exists()
+
+
+def test_smd_z2_is_about_one_when_rows_independent_and_m_when_clustered():
+    rng = np.random.default_rng(1)
+    x, t = rng.normal(size=(4000, 60)), rng.integers(0, 2, 4000)
+    assert D.smd_z2(D.smd(x[t == 1], x[t == 0]), (t == 1).sum(), (t == 0).sum())["mean"] == pytest.approx(1, abs=0.4)
+    # 1.000 "người", mỗi người 4 dòng giống hệt nhau và cùng nhóm → z² ≈ 4
+    base, tu = rng.normal(size=(1000, 60)), rng.integers(0, 2, 1000)
+    xc, tc = np.repeat(base, 4, axis=0), np.repeat(tu, 4)
+    assert D.smd_z2(D.smd(xc[tc == 1], xc[tc == 0]), (tc == 1).sum(), (tc == 0).sum())["mean"] == pytest.approx(4, rel=0.4)

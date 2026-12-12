@@ -14,7 +14,11 @@
 | LightGBM với is_treat bị xáo trộn | 0.502 | ≈ 0,5 |
 | Dòng gần nhất cùng nhóm | **72.6%** | 50.1% |
 
-Trung bình hai nhóm cân bằng (Bước 3) và quan hệ tuyến tính gần 0, nhưng những dòng **gần giống nhau** thường cùng nhóm. Dấu hiệu voucher được gán theo một đơn vị lớn hơn dòng (vd theo người dùng, mỗi người nhiều dòng). Hệ quả: dòng không độc lập → CI bootstrap theo dòng có thể **hẹp quá mức**.
+Quan hệ tuyến tính gần 0, nhưng những dòng **gần giống nhau** thường cùng nhóm. Hai cách giải thích:
+- **Gán theo cụm** (vd theo người dùng, mỗi người nhiều dòng): ước lượng vẫn không chệch, nhưng CI bootstrap theo dòng **hẹp quá mức**. Đây là cách giải thích được ủng hộ hơn: tín hiệu nằm ở vùng rất nhỏ (AUC tụt khi buộc lá lớn hơn), không ở quan hệ trơn với feature.
+- **Gán phụ thuộc feature** (không ngẫu nhiên): khi đó chênh hai nhóm trong RCT có thể **chệch**. Không loại trừ được hoàn toàn khi không có mã người dùng.
+
+Mức độ và cách báo: PREREG mục 11.1.
 
 ## 2. Vùng chồng lấn
 | Mức cắt c | Trong [c, 1−c] — toàn bộ | nhóm nhận | nhóm không nhận | e < c | e > 1−c |

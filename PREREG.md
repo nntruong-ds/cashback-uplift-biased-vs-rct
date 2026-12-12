@@ -126,3 +126,69 @@ planning:
 | Ngày | Thay đổi | Lý do | Ảnh hưởng tới kết quả nào |
 |---|---|---|---|
 | 12/12/2026 (Bước 4, trước mọi đánh giá) | **Thêm giới hạn**, không đổi so sánh chính, tiêu chí hay khối LOCKED | Trong RCT, LightGBM đoán được `is_treat` từ feature (AUC out-of-fold 0,686; logistic 0,522; xáo trộn nhãn 0,502), và dòng gần nhất cùng nhóm 72,6% (ngẫu nhiên 50,1%). Trung bình hai nhóm vẫn cân bằng (Bước 3). Nhiều khả năng voucher được gán theo đơn vị lớn hơn dòng (vd người dùng có nhiều dòng). Không có mã người dùng nên không dựng lại được đơn vị đó (thử k-means: không bắt được). | CI bootstrap theo dòng của **mọi** so sánh (mục 4–5) có thể hẹp hơn thực tế; mức độ không đo được. Kết luận "thắng" có cận dưới CI sát 0 phải được nói kèm giới hạn này. |
+| 13/12/2026 (sau Bước 6, trước Bước 8) | **Ghi nhận** sửa dòng 3 (tiêu đề) ở commit `fa8c102`: thêm hash và giờ của commit khoá | Theo đúng luật, mọi thay đổi phải được ghi ở đây | Không: chỉ thêm thông tin, không đổi nội dung mục 1–10 |
+| 13/12/2026 (sau Bước 6, trước Bước 8) | **Cập nhật giới hạn gán theo cụm** (dòng 12/12) và **thêm cách báo độ nhạy**. Không đổi so sánh chính, tiêu chí thắng hay khối LOCKED. Chi tiết: 11.1 | Rà soát độc lập sau Bước 6: mức độ cụm ước lượng gián tiếp được, không phải "không đo được" | Cách **diễn giải** mọi CI ở mục 4–5 |
+| 13/12/2026 (sau Bước 6, trước Bước 8) | **Chốt cách tính Bước 8**, không đổi estimand. Chi tiết: 11.2 | Mục 3–5 và 7 còn chỗ hiểu nhiều cách; chốt trước khi viết code đánh giá | Bước 8–10 |
+| 13/12/2026 (sau Bước 6, trước Bước 8) | **Ghi lại các lựa chọn cách làm** của Bước 4–6 mà mục 8 không nói, kèm hai giới hạn và một phân tích mô tả mới. Chi tiết: 11.3 | Rà soát độc lập; các lựa chọn này đã có trong code từ trước, không dùng label RCT | Bước 6, 8 |
+
+### 11.1 Gán theo cụm: mức độ và cách báo (13/12/2026)
+- **Mức độ ước lượng gián tiếp.** Nếu gán ngẫu nhiên theo dòng thì SMD giữa hai nhóm RCT của mỗi feature dao động với sai số chuẩn √(1/n₁ + 1/n₀) = 0,0047. Đo được: trung bình z² trên 82 feature không hằng là **5,6** (tính qua trung vị: **3,4**); 11/82 feature có |z| > 3 (`reports/diagnostics.md`). Gán theo dòng thì kỳ vọng z² = 1.
+- Feature của cùng một người dùng gần như không đổi, nên con số này gần với số dòng trung bình mỗi cụm, tức là **cận trên** của design effect (deff) cho biến kết quả. Deff của biến kết quả nằm trong khoảng **1 đến khoảng 3,4–5,6**.
+- **Một giải thích khác** cho việc feature đoán được `is_treat` là voucher được gán phụ thuộc feature (không ngẫu nhiên). Bằng chứng nghiêng về gán theo cụm: logistic chỉ đạt AUC 0,52, và AUC của LightGBM tụt dần về 0,55 khi buộc lá lớn hơn. Nhưng không loại trừ được. Nếu là gán phụ thuộc feature thì τ̂ trong RCT có thể chệch, không chỉ CI hẹp.
+- **Cách báo (bổ sung, tiêu chí ở mục 4 giữ nguyên):**
+  - Mọi CI của mục 4–5 được báo thêm ở dạng CI theo dòng nhân √deff, với deff ∈ {2, 4, 6}, quanh cùng ước lượng điểm.
+  - Kết quả "thắng" theo mục 4 chỉ được gọi là **"thắng vững"** nếu cận dưới vẫn > 0 ở deff = 4. Nếu không thì phải viết: "thắng theo CI theo dòng, nhưng không vững nếu dòng không độc lập".
+  - Holm ở mục 5 tính trên p theo dòng như đã khoá. Thêm một dòng mô tả: p tương ứng ở deff = 4 (z chia √4).
+
+### 11.2 Cách tính Bước 8 (13/12/2026)
+1. **Tập S.**
+   - S gồm `floor(k·n + 0,5)` dòng RCT có điểm cao nhất, với n là số dòng RCT dùng trong phân tích.
+   - Hai dòng cùng điểm được xếp theo khoá `numpy.random.default_rng(42).random(n)`, sinh theo thứ tự dòng của `rct.parquet`.
+   - S được chọn **một lần** trên RCT gốc. Điểm số cố định (mô hình không học lại).
+2. **Ước lượng điểm.** τ̂(A) là chênh tỷ lệ mua giữa người nhận và người không nhận trong A, đúng như mục 3. Δ tính trên RCT gốc.
+3. **Bootstrap.**
+   - Dùng `default_rng(42)`, 1.000 lần.
+   - Mỗi lần rút có hoàn lại **trong nhóm nhận trước, rồi trong nhóm không nhận**, giữ nguyên cỡ từng nhóm.
+   - Mỗi dòng mang theo việc nó thuộc S hay không. τ̂(S)\* tính trên các dòng rút được thuộc S.
+   - **Cùng một bộ chỉ số** dùng cho mọi policy, ngân sách, so sánh phụ và phân tích độ nhạy (paired).
+   - Nếu một lần rút có nhóm rỗng bên trong S thì bỏ lần đó và báo số lần bị bỏ.
+   - CI là phân vị 2,5% và 97,5% của Δ\*.
+4. **Thống kê của so sánh phụ.**
+   - H2: Δ = 100·k·[τ̂(S_DR) − τ̂(S_P(mua))], k = 0,30.
+   - H3–H5: công thức của mục 3, với mô hình và k tương ứng.
+5. **p và Holm.**
+   - p = 2·min(tỷ lệ Δ\* ≤ 0, tỷ lệ Δ\* ≥ 0), chặn trên ở 1. Nếu p = 0 thì báo "< 0,001" và dùng 0,001 khi tính Holm.
+   - Holm từng bước xuống trên H2–H5. Báo p đã hiệu chỉnh (lấy max tích luỹ) và bác bỏ hay không ở α = 0,05.
+   - CI 95% của so sánh phụ **không** hiệu chỉnh.
+6. **Số khách cần**, khi kết quả là "không phân biệt được" và Δ > 0: n_cần = n·[(1,96 + 0,84)·SE_boot / Δ]², với SE_boot là độ lệch chuẩn của Δ\*. Nếu Δ ≤ 0 thì báo "không ước lượng".
+7. **Dòng trùng (mục 6, độ nhạy).**
+   - Dòng RCT có 83 feature (float32 sau Bước 1) giống hệt ít nhất một dòng train, so bằng hash như Bước 1.
+   - Số đếm phải là 4.388, nếu khác thì dừng.
+   - Khi bỏ các dòng này: **chọn lại** S là top k trên phần còn lại (cùng điểm, cùng khoá phá hoà), rồi bootstrap lại với seed 42.
+8. **Placebo (mục 7.3, Bước 10).**
+   - 200 lần hoán vị `is_treat` trong RCT, `default_rng(42)`. Mỗi lần tính Δ của so sánh chính (S giữ nguyên).
+   - **Qua** nếu khoảng phân vị 2,5%–97,5% của 200 giá trị Δ placebo chứa 0.
+   - Báo thêm tỷ lệ Δ placebo ≥ Δ quan sát.
+9. **Deff (11.1)** chỉ dùng để mô tả và gắn nhãn "vững". Không đổi luật thắng / không phân biệt được / thua.
+
+### 11.3 Lựa chọn cách làm Bước 4–6 đã có trong code (ghi lại 13/12/2026)
+Mọi lựa chọn dưới đây được đưa ra **không dùng label RCT**, và không được đối chiếu với siêu tham số của lần thăm dò trước khi khoá (mục 10). Mức cắt 0,05 **giữ nguyên** dù Bước 5 đã cho thấy ATE trên RCT đặt cạnh độ nhạy theo mức cắt.
+
+**Cross-fit và nuisance**
+- e cross-fit 5 phần, phân tầng theo `is_treat`. μ₀, μ₁ cross-fit 5 phần, phân tầng theo (`is_treat`, `label`). Hai cách chia khác nhau, nhưng mỗi dòng đều được dự đoán bởi mô hình không học trên chính nó.
+- Mức cắt đối xứng [c, 1 − c], với c = 0,05.
+- Siêu tham số của e, μ₀, μ₁ cố định (`propensity.lgbm`, `ate.lgbm`), không tune. Chữ "12 cấu hình mỗi mô hình" ở mục 8 áp dụng cho mô hình cuối của từng learner.
+
+**Chọn cấu hình**
+- Chấm 20% giữ lại bằng e, μ₀, μ₁ học **một lần** trên 80% phần học, cắt e về [0,05; 0,95]. Pseudo-outcome để học DR-learner được cross-fit 5 phần bên trong 80% đó.
+- Cùng một lưới 12 cấu hình cho cả ba mô hình. T-learner dùng cùng cấu hình cho μ₀ và μ₁. Hai cấu hình hoà điểm thì lấy cấu hình đứng trước.
+- Lợi ích trên phần giữ lại tính bằng mean(Γ·(π − π̄)).
+- Mọi bước dùng seed 42 = `prereg.seed`. Từ 13/12/2026, code dừng nếu hai seed khác nhau.
+
+**Hai giới hạn**
+- **Thước chấm ở phần giữ lại thiên về các mô hình giống μ.**
+  - Vì e bị cắt, phần dư hiệu chỉnh co lại ở vùng e thấp. Khi xếp hạng bằng chính μ₁ − μ₀ trên train, lợi ích 0,194 gồm +0,455 từ phần plug-in và −0,261 từ phần dư.
+  - Vì vậy bảng so ba mô hình trên phần giữ lại (`reports/learners.md` §4) **không** là bằng chứng mô hình nào tốt hơn. Chỉ RCT trả lời câu đó.
+- **DR-learner ở vùng e < 0,05 gần như là plug-in**, vì e bị cắt. Theo propensity học trên train, khách RCT nằm ở ba vùng: **25,3%** e < 0,05, **55,5%** trong [0,05; 0,95], **19,2%** e > 0,95.
+
+**Phân tích mô tả mới (ngoài tiền đăng ký, Bước 8):** Δ của so sánh chính tính riêng trong ba vùng e_train(x) của RCT: < 0,05, 0,05–0,95, > 0,95. Cách chọn S giữ nguyên trên toàn RCT. Chỉ báo CI, không kiểm định.

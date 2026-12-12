@@ -19,6 +19,7 @@ Tỷ lệ thiết kế của RCT không được công bố → **không kiểm 
 | train (không nhận) vs RCT | 0.523 | 62 / 83 |
 
 - Kiểm tra PREREG mục 7.1 (cân bằng trong RCT, max |SMD| < 0.1): **QUA**.
+- Nhưng với n lớn, ngưỡng 0.1 rất lỏng. Nếu gán ngẫu nhiên theo dòng, SMD trong RCT chỉ dao động với sai số chuẩn 0.0047. Đo được: z² trung bình **5.6** (qua trung vị 3.4; gán theo dòng thì ≈ 1), 11/82 feature có |z| > 3 → dấu hiệu các dòng **không độc lập** (Bước 4; PREREG mục 11.1).
 - Chi tiết từng feature: `reports/smd.csv`; hình: `reports/figures/smd.png`.
 
 ## 3. Domain classifier: phân biệt train với RCT chỉ từ feature

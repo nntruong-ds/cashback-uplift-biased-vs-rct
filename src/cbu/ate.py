@@ -2,7 +2,8 @@
 
 Chạy: python -m cbu.ate   (hoặc make ate)
 
-Lần đầu tiên dự án so sánh tỷ lệ mua giữa nhóm nhận và không nhận (được phép vì PREREG đã commit).
+Lần đầu tiên CODE của dự án so sánh tỷ lệ mua giữa nhóm nhận và không nhận (được phép vì PREREG đã commit).
+Số đếm theo nhóm của RCT đã được tác giả công bố từ trước (config, Bước 1), nên ATE của RCT không phải điều mới.
 Đây là phân tích MÔ TẢ (PREREG mục 6): không kiểm định, không dùng để chọn gì cho Bước 6–8.
 Đọc: data/interim/propensity_train.parquet (Bước 4).
 Ghi: data/interim/outcome_train.parquet (μ0, μ1 out-of-fold), reports/ate.md, reports/figures/ate.png
@@ -15,7 +16,8 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import StratifiedKFold
 
-from cbu.config import load_config, set_seed
+from cbu.config import set_seed
+from cbu.prereg import locked_config
 from cbu.diagnose import FEATS, domain_classifier, ess, make_lgbm
 
 
@@ -87,7 +89,10 @@ def rct_ate(y: np.ndarray, t: np.ndarray, deffs: list[float]) -> dict:
 
 
 def plot_forest(rows: list[dict], rct: dict, out: Path) -> None:
-    """Mỗi dòng một ước lượng ATE ± 95% CI; dải cam = CI của RCT (đáp án)."""
+    """Mỗi dòng một ước lượng ATE ± 95% CI; dải cam = CI của RCT.
+
+    Hai dòng cuối (cân về RCT, RCT) cùng quần thể RCT — chỉ chúng so trực tiếp được; vạch ngang tách hai nhóm.
+    """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -99,6 +104,11 @@ def plot_forest(rows: list[dict], rct: dict, out: Path) -> None:
     ax.axvspan(lo, hi, color=orange, alpha=0.15, lw=0)
     ax.axvline(100 * rct["ate"], color=orange, lw=2)
     ax.axvline(0, color=muted, lw=0.8)
+    ax.axhline(1.5, color=muted, lw=0.8, ls=":")
+    side = ax.get_yaxis_transform()  # x theo tỷ lệ trục (0–1), y theo dữ liệu → chữ luôn nằm sát mép phải
+    ax.text(0.99, 1.45, "↓ cùng quần thể RCT: so trực tiếp được", transform=side, ha="right", va="top",
+            fontsize=8, color=muted)
+    ax.text(0.99, 1.55, "↑ quần thể train", transform=side, ha="right", va="bottom", fontsize=8, color=muted)
     for i, r in enumerate(rows):
         yv, a = len(rows) - 1 - i, 100 * r["ate"]
         color = orange if r["label"] == "RCT" else blue
@@ -107,9 +117,9 @@ def plot_forest(rows: list[dict], rct: dict, out: Path) -> None:
         ax.plot(a, yv, "o", ms=8, color=color, mec=surface, mew=2)
         ax.text(a, yv + 0.28, f"{a:.2f}", ha="center", fontsize=8, color=ink)
     ax.set_yticks(range(len(rows)), [r["label"] for r in rows][::-1], color=ink, fontsize=9)
-    ax.set_xlabel("ATE (điểm phần trăm) ± 95% CI — dải cam: RCT", color=ink)
-    ax.set_title(f"Ước lượng từ train so với đáp án RCT ({100 * rct['ate']:.2f} đ%)", color=ink, fontsize=11,
-                 loc="left")
+    ax.set_xlabel("ATE (điểm phần trăm) ± 95% CI — dải cam: RCT (CI theo dòng)", color=ink)
+    ax.set_title("Hiệu chỉnh giảm mạnh thiên lệch,\nnhưng so cùng quần thể vẫn chưa tái tạo được RCT",
+                 color=ink, fontsize=11, loc="left")
     ax.grid(axis="x", color="#e6e5e1", lw=0.6)
     ax.tick_params(colors=muted)
     for s in ax.spines.values():
@@ -141,37 +151,50 @@ def write_report(path: Path, r: dict) -> None:
         "Đơn vị: điểm phần trăm (đ%). Y(1), Y(0): tỷ lệ mua ước lượng nếu **mọi** khách trong quần thể "
         "nhận / không nhận voucher. Lift tương đối = ATE / Y(0).",
         "",
-        "## 1. Bảng chính",
+        f"**Tóm tắt.** Trên train, hiệu chỉnh co chênh lệch từ {pp(r['full']['naive']['ate'])} (ngây thơ) "
+        f"về {pp(r['full']['aipw']['ate'])} đ% (AIPW). Nhưng chỉ dòng *cân về quần thể RCT* mới so trực tiếp được "
+        f"với RCT, và ở đó AIPW cho {pp(r['transport']['aipw']['ate'])} so với {pp(rct['ate'])} đ% của RCT: "
+        "hiệu chỉnh theo feature quan sát được **chưa đủ**. Các dòng train khác thuộc quần thể khác, "
+        "nên việc chúng rơi gần RCT không chứng minh phương pháp đúng.",
+        "",
+        "## 1. Cùng quần thể RCT — so trực tiếp được",
         "| Quần thể | Cách ước lượng | Y(1) | Y(0) | ATE | 95% CI | Lift tương đối | Ghi chú |",
         "|---|---|---:|---:|---:|---:|---:|---|",
-        row("**RCT** (đáp án)", "chênh hai nhóm", rct, f"n = {r['n_rct']:,}; CI theo dòng"),
+        row("**RCT**", "chênh hai nhóm", rct, f"n = {r['n_rct']:,}; CI theo dòng (xem mục 4)"),
+        row("train → cân về quần thể RCT", "AIPW", r["transport"]["aipw"],
+            f"ESS {r['transport_ess']:,.0f} / {r['n_train']:,}; CI chưa tính sai số của trọng số"),
+        row("train → cân về quần thể RCT", "plug-in (μ1 − μ0)", r["transport"]["plugin"], ""),
+        "",
+        "## 2. Quần thể train — chỉ để thấy hiệu chỉnh co thiên lệch tới đâu",
+        "| Quần thể | Cách ước lượng | Y(1) | Y(0) | ATE | 95% CI | Lift tương đối | Ghi chú |",
+        "|---|---|---:|---:|---:|---:|---:|---|",
         *[row(f"train, cắt e {c:g}", NAMES[k], r["full"][k], f"n = {r['n_train']:,}") for k in NAMES],
         *[row(f"train vùng chồng lấn [{c:g}; {1 - c:g}]", NAMES[k], r["trim"][k], f"n = {r['n_trim']:,}")
           for k in NAMES],
-        row("train → cân về quần thể RCT", "AIPW", r["transport"]["aipw"],
-            f"ESS {r['transport_ess']:,.0f}; AUC domain {r['domain_auc']:.3f}"),
-        row("train → cân về quần thể RCT", "plug-in (μ1 − μ0)", r["transport"]["plugin"], ""),
         "",
         "- *cắt*: giữ mọi khách train, chặn e về [c, 1 − c] → mục tiêu là quần thể train (nhưng còn lệch, Bước 4).",
         "- *vùng chồng lấn*: chỉ giữ khách có e trong [c, 1 − c] → mục tiêu là **quần thể khác** (47% train).",
         "- *cân về RCT*: AIPW trên mọi khách train, mỗi dòng nhân trọng số P(rct|x)/(1 − P(rct|x)) "
-        f"(domain classifier cross-fit, cắt {r['domain_clip']}).",
+        f"(domain classifier cross-fit, cắt {r['domain_clip']}). CI coi trọng số là cố định nên **hẹp hơn thật**.",
+        f"- ESS {r['transport_ess']:,.0f} ở đây khác ESS ở `diagnostics.md` mục 4a: ở đây cân **mọi** khách train "
+        "bằng bộ phân loại \"toàn bộ train vs RCT\" (AUC 0,69, trọng số đều hơn); ở Bước 3 chỉ cân **khách không nhận** "
+        "bằng bộ phân loại riêng (AUC 0,77, trọng số rất lệch).",
         "",
-        "## 2. Độ nhạy theo mức cắt e (train)",
+        "## 3. Độ nhạy theo mức cắt e (train)",
         "| Cách | c | Số khách | IPW | AIPW | AIPW 95% CI |",
         "|---|---:|---:|---:|---:|---:|",
         *[f"| {'cắt' if s['how'] == 'clip' else 'bỏ'} | {s['clip']:g} | {s['n']:,} | {pp(s['est']['ipw']['ate'])} | "
           f"{pp(s['est']['aipw']['ate'])} | {ci(s['est']['aipw'])} |" for s in r["sensitivity"]],
         "",
-        "## 3. CI của RCT nếu các dòng không độc lập",
-        "Bước 4 thấy dấu hiệu voucher được gán theo cụm (PREREG mục 11). Khi đó phương sai thật = "
-        "phương sai theo dòng × design effect (deff), chưa biết deff là bao nhiêu.",
+        "## 4. CI của RCT nếu các dòng không độc lập",
+        "Bước 3–4 thấy dấu hiệu voucher được gán theo cụm. Khi đó phương sai thật = phương sai theo dòng × "
+        "design effect (deff). PREREG mục 11.1 ước lượng gián tiếp deff nằm trong khoảng 1 đến khoảng 3,4–5,6.",
         "",
         "| deff | 95% CI của ATE RCT |",
         "|---:|---:|",
         *[f"| {d:g}{' (giả định dòng độc lập)' if d == 1 else ''} | [{pp(a)}; {pp(b)}] |" for d, a, b in rct["deff"]],
         "",
-        "## 4. Kiểm tra mô hình kết quả μ (out-of-fold)",
+        "## 5. Kiểm tra mô hình kết quả μ (out-of-fold)",
         f"- Nhóm nhận: μ1 trung bình {pp(r['cal']['mu1_t'])} đ% · tỷ lệ mua thật {pp(r['cal']['y_t'])} đ%.",
         f"- Nhóm không nhận: μ0 trung bình {pp(r['cal']['mu0_c'])} đ% · tỷ lệ mua thật {pp(r['cal']['y_c'])} đ%.",
         f"- Cân về RCT, Y(0) ước lượng {pp(r['transport']['aipw']['y0'])} đ% · RCT thật {pp(rct['y0'])} đ% "
@@ -183,7 +206,7 @@ def write_report(path: Path, r: dict) -> None:
 
 
 def main(cfg: dict | None = None) -> dict:
-    cfg = cfg or load_config()
+    cfg = cfg or locked_config()  # chạy thật: kiểm PREREG trước khi đọc dữ liệu
     seed, a, d, pr = cfg["seed"], cfg["ate"], cfg["diagnose"], cfg["prereg"]
     threads, folds, clip = cfg["duckdb"]["threads"], pr["crossfit_folds"], pr["propensity_clip"][0]
     set_seed(seed)
