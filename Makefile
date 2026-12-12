@@ -4,7 +4,11 @@ PY   ?= .venv/bin/python
 SHELL := /bin/bash
 .SHELLFLAGS := -o pipefail -c
 
-.PHONY: setup download data prereg diagnose propensity ate learners evaluate power placebo money test
+.PHONY: all setup download data prereg diagnose propensity ate learners evaluate power placebo money test
+
+## Bước 12: chạy lại TOÀN BỘ chuỗi theo đúng thứ tự (khoảng 18 phút, RAM tối đa 3,1 GB). Cần make setup trước.
+## Mọi bước dùng seed cố định → báo cáo trong reports/ phải ra giống hệt bản đã commit (git status không đổi).
+all: download data prereg diagnose propensity ate learners evaluate power placebo money test
 
 ## Bước 0: tạo môi trường đúng phiên bản đã pin
 setup:
