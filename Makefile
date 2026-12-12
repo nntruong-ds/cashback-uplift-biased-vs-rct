@@ -4,7 +4,7 @@ PY   ?= .venv/bin/python
 SHELL := /bin/bash
 .SHELLFLAGS := -o pipefail -c
 
-.PHONY: setup download data test
+.PHONY: setup download data prereg test
 
 ## Bước 0: tạo môi trường đúng phiên bản đã pin
 setup:
@@ -19,6 +19,10 @@ download:
 ## Bước 1b: CSV → parquet + data card
 data:
 	$(PY) -m cbu.data.ingest
+
+## Bước 2: kiểm config khớp PREREG.md + lực thống kê dự kiến
+prereg:
+	$(PY) -m cbu.prereg
 
 test:
 	$(PY) -m pytest -q

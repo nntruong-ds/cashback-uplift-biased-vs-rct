@@ -83,3 +83,11 @@ def test_ingest_counts_match_and_card_written(cfg):
 def test_check_published_reports_mismatch():
     prof = {"n_treat": 10, "y_treat": 3}
     assert ingest.check_published(prof, {"n_treat": 10, "y_treat": 4}) == ["y_treat: có 3, công bố 4"]
+
+
+def test_verify_rejects_wrong_md5(tmp_path):
+    f = tmp_path / "nho.txt"
+    f.write_text("xin chào")
+    download.verify(f, md5(f), "md5")  # đúng md5 → không lỗi
+    with pytest.raises(download.ChecksumError):
+        download.verify(f, "0" * 32, "md5")

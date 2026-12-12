@@ -24,3 +24,37 @@ data:
 duckdb:
   memory_limit: 4GB
   threads: 6
+
+# Bước 2 — PHẢI giống hệt khối LOCKED trong PREREG.md (make prereg / test kiểm).
+# Muốn đổi: sửa cả hai chỗ VÀ ghi vào "Nhật ký thay đổi" của PREREG.md kèm lý do.
+prereg:
+  train_population: train          # học + chọn mô hình
+  eval_population: rct             # chỉ đánh giá, chạy bản cuối một lần
+  primary:
+    policy: dr_learner
+    baseline: random
+    budget: 0.30
+    statistic: gain_per_100_vs_random
+    alpha: 0.05
+    win_rule: ci_lower_gt_0
+  secondary:
+    correction: holm
+    alpha: 0.05
+    comparisons:                   # [policy, so với, ngân sách]
+      - [dr_learner, p_buy, 0.30]
+      - [t_learner, random, 0.30]
+      - [dr_learner, random, 0.10]
+      - [dr_learner, random, 0.50]
+  propensity_clip: [0.05, 0.95]
+  crossfit_folds: 5
+  train_holdout: 0.20
+  max_configs_per_model: 12
+  bootstrap:
+    n: 1000
+    stratify: is_treat
+    ci: percentile
+  seed: 42
+  balance_max_smd: 0.10
+  planning:
+    power: 0.80
+    concentration: [1.0, 1.5, 2.0, 2.5]
