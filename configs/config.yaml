@@ -1,0 +1,26 @@
+seed: 42
+
+paths:
+  raw: data/raw                       # zip + 2 file CSV gốc (không commit)
+  parquet: data/interim               # bản parquet để các bước sau đọc nhanh
+  reports: reports
+
+data:
+  # Bản sao chính thức do scikit-uplift phát hành; bản gốc của tác giả DESCN nằm trên Google Drive/Dropbox
+  url: https://github.com/maks-sh/scikit-uplift-data/releases/download/lazada-v1/lzd_data_public.zip
+  zip_name: lzd_data_public.zip
+  zip_sha256: a657288e9a54539008004b321fcf986737e94aeea8468b9d70b96f6a974e73db   # sklift release_checksums.json
+  # MD5 do tác giả công bố trong README của kailiang-zhong/DESCN → đối chiếu với bản gốc
+  zip_md5: 545bb0eae05cca58f0d813a990ed9cba
+  files:
+    train: {csv: full_trainset.csv, md5: efffc70375e700bcb91a9d41eddd7f66}   # gán voucher có chủ đích (thiên lệch)
+    rct:   {csv: full_testset.csv,  md5: 9058fa57b984f0112a1ecf71dc52fb1e}   # gán ngẫu nhiên
+  # Số liệu tác giả công bố — Bước 1 kiểm tra dữ liệu tải về khớp đúng những con số này
+  published:
+    train: {n_treat: 205480, y_treat: 11638, n_control: 721189, y_control: 6810}
+    rct:   {n_treat: 94682,  y_treat: 3503,  n_control: 86987,  y_control: 2893}
+  n_features: 83
+
+duckdb:
+  memory_limit: 4GB
+  threads: 6

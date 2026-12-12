@@ -1,0 +1,13 @@
+# cashback-uplift-biased-vs-rct
+
+**Who should get a cashback?** Learn uplift (causal) models from a *biased* campaign log, then validate them on a *randomized* experiment that is never used for tuning.
+Data: Lazada voucher dataset (DESCN, KDD 2022) — used as a stand-in for a bank cashback campaign.
+
+> Work in progress. Results will appear here after the pre-registered evaluation (step 2 → step 8).
+
+```bash
+make setup      # venv + pinned packages
+make download   # ~100 MB zip, checksums verified against the published ones
+make data       # CSV → parquet + reports/data_card.md
+make test
+```

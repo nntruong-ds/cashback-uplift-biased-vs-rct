@@ -1,0 +1,24 @@
+# Mỗi target = một bước trong kế hoạch. Target mới được thêm khi làm tới bước đó.
+# máy khác / CI: make test PY=python
+PY   ?= .venv/bin/python
+SHELL := /bin/bash
+.SHELLFLAGS := -o pipefail -c
+
+.PHONY: setup download data test
+
+## Bước 0: tạo môi trường đúng phiên bản đã pin
+setup:
+	python3 -m venv .venv
+	.venv/bin/pip install -r requirements.txt
+	.venv/bin/pip install -e .
+
+## Bước 1a: tải zip + kiểm checksum + giải nén
+download:
+	$(PY) -m cbu.data.download
+
+## Bước 1b: CSV → parquet + data card
+data:
+	$(PY) -m cbu.data.ingest
+
+test:
+	$(PY) -m pytest -q
