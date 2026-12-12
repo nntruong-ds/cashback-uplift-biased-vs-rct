@@ -111,3 +111,8 @@ evaluate:
 power:
   h2_targets: [0.05, 0.03]         # nếu uplift hơn P(mua) chừng này / 100 khách thì cần bao nhiêu khách?
   curve_targets: [0.03, 0.05, 0.075, 0.1, 0.125, 0.15, 0.2]
+
+# Bước 10 — placebo (PREREG 7.3, 11.2 điểm 8): số lần hoán vị đã chốt ở 11.2; seed lấy từ prereg
+placebo:
+  n_perm: 200
+  balance_budgets: [0.1, 0.3, 0.5]   # mô tả: tỷ lệ người nhận trong S ở các ngân sách đã đánh giá

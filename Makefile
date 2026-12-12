@@ -4,7 +4,7 @@ PY   ?= .venv/bin/python
 SHELL := /bin/bash
 .SHELLFLAGS := -o pipefail -c
 
-.PHONY: setup download data prereg diagnose propensity ate learners evaluate power test
+.PHONY: setup download data prereg diagnose propensity ate learners evaluate power placebo test
 
 ## Bước 0: tạo môi trường đúng phiên bản đã pin
 setup:
@@ -47,6 +47,10 @@ evaluate:
 ## Bước 9: MDE thật của RCT + cỡ mẫu cho đợt thử sau (cần make evaluate trước)
 power:
 	$(PY) -m cbu.power
+
+## Bước 10: placebo — xáo trộn is_treat 200 lần, Δ phải về quanh 0 (cần make evaluate trước)
+placebo:
+	$(PY) -m cbu.placebo
 
 test:
 	$(PY) -m pytest -q
