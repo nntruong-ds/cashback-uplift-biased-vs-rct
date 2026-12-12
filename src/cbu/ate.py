@@ -47,6 +47,12 @@ def crossfit_outcome(x: np.ndarray, y: np.ndarray, t: np.ndarray, params: dict, 
     return mu0, mu1
 
 
+def aipw_pseudo(y: np.ndarray, t: np.ndarray, e: np.ndarray, mu0: np.ndarray,
+                mu1: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """φ1, φ0 của AIPW cho từng dòng: dự đoán μ + phần dư cân bằng 1/e. φ1 − φ0 = pseudo-outcome DR."""
+    return mu1 + t * (y - mu1) / e, mu0 + (1 - t) * (y - mu0) / (1 - e)
+
+
 def estimators(y: np.ndarray, t: np.ndarray, e: np.ndarray, mu0: np.ndarray, mu1: np.ndarray,
                w: np.ndarray | None = None) -> dict:
     """Bốn cách ước lượng ATE. Mỗi cách trả về Y(1), Y(0), ATE và sai số chuẩn (se).
@@ -67,8 +73,7 @@ def estimators(y: np.ndarray, t: np.ndarray, e: np.ndarray, mu0: np.ndarray, mu1
     (m1, s1), (m0, s0) = wmean_se(y[t1], (w / e)[t1]), wmean_se(y[t0], (w / (1 - e))[t0])
     out["ipw"] = {"y1": m1, "y0": m0, "ate": m1 - m0, "se": np.hypot(s1, s0)}
     # AIPW (doubly robust): plug-in + phần dư được cân bằng 1/e; đúng nếu μ ĐÚNG hoặc e ĐÚNG
-    phi1 = mu1 + t * (y - mu1) / e
-    phi0 = mu0 + (1 - t) * (y - mu0) / (1 - e)
+    phi1, phi0 = aipw_pseudo(y, t, e, mu0, mu1)
     ate, se = wmean_se(phi1 - phi0, w)
     out["aipw"] = {"y1": wmean_se(phi1, w)[0], "y0": wmean_se(phi0, w)[0], "ate": ate, "se": se}
     return out

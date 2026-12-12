@@ -90,3 +90,12 @@ ate:
     num_leaves: 31
     min_child_samples: 200
     colsample_bytree: 0.8
+
+# Bước 6 — T-learner, DR-learner, P(mua); cùng một lưới cho cả ba (≤ prereg.max_configs_per_model)
+learners:
+  fixed: {learning_rate: 0.05, colsample_bytree: 0.8}
+  grid:
+    num_leaves: [15, 63]
+    min_child_samples: [200, 2000]
+    n_estimators: [100, 300, 600]
+  curve_budgets: [0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0]   # hình mô tả trên phần giữ lại
