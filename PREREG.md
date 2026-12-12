@@ -130,6 +130,7 @@ planning:
 | 13/12/2026 (sau Bước 6, trước Bước 8) | **Cập nhật giới hạn gán theo cụm** (dòng 12/12) và **thêm cách báo độ nhạy**. Không đổi so sánh chính, tiêu chí thắng hay khối LOCKED. Chi tiết: 11.1 | Rà soát độc lập sau Bước 6: mức độ cụm ước lượng gián tiếp được, không phải "không đo được" | Cách **diễn giải** mọi CI ở mục 4–5 |
 | 13/12/2026 (sau Bước 6, trước Bước 8) | **Chốt cách tính Bước 8**, không đổi estimand. Chi tiết: 11.2 | Mục 3–5 và 7 còn chỗ hiểu nhiều cách; chốt trước khi viết code đánh giá | Bước 8–10 |
 | 13/12/2026 (sau Bước 6, trước Bước 8) | **Ghi lại các lựa chọn cách làm** của Bước 4–6 mà mục 8 không nói, kèm hai giới hạn và một phân tích mô tả mới. Chi tiết: 11.3 | Rà soát độc lập; các lựa chọn này đã có trong code từ trước, không dùng label RCT | Bước 6, 8 |
+| 13/12/2026 (sau Bước 6, trước Bước 8) | **Bỏ phân tích mô tả "learner học trên RCT bằng cross-fit"** (mục 6, dòng 3; Bước 7). **Gộp** "đường Qini có dải bootstrap" (mục 6, dòng 2) vào đường lợi ích theo ngân sách có dải CI. Chi tiết: 11.4 | Cross-fit theo dòng trên RCT bị rò rỉ khi gán theo cụm; lực thống kê quá thấp. Quyết định **trước** khi chạy Bước 8, chưa ai thấy lợi ích policy của bản cuối | Không ảnh hưởng so sánh chính và H2–H5 (đều dùng learner học trên train) |
 
 ### 11.1 Gán theo cụm: mức độ và cách báo (13/12/2026)
 - **Mức độ ước lượng gián tiếp.** Nếu gán ngẫu nhiên theo dòng thì SMD giữa hai nhóm RCT của mỗi feature dao động với sai số chuẩn √(1/n₁ + 1/n₀) = 0,0047. Đo được: trung bình z² trên 82 feature không hằng là **5,6** (tính qua trung vị: **3,4**); 11/82 feature có |z| > 3 (`reports/diagnostics.md`). Gán theo dòng thì kỳ vọng z² = 1.
@@ -192,3 +193,20 @@ Mọi lựa chọn dưới đây được đưa ra **không dùng label RCT**, v
 - **DR-learner ở vùng e < 0,05 gần như là plug-in**, vì e bị cắt. Theo propensity học trên train, khách RCT nằm ở ba vùng: **25,3%** e < 0,05, **55,5%** trong [0,05; 0,95], **19,2%** e > 0,95.
 
 **Phân tích mô tả mới (ngoài tiền đăng ký, Bước 8):** Δ của so sánh chính tính riêng trong ba vùng e_train(x) của RCT: < 0,05, 0,05–0,95, > 0,95. Cách chọn S giữ nguyên trên toàn RCT. Chỉ báo CI, không kiểm định.
+
+### 11.4 Bỏ Bước 7, gộp đường Qini (13/12/2026)
+
+**Bước 7 (learner học trên RCT bằng cross-fit) bị bỏ, vì ba lý do:**
+1. **Rò rỉ.**
+   - Mục 11.1 cho thấy nhiều khả năng một người dùng có nhiều dòng gần giống nhau và cùng nhóm.
+   - Khi chia cross-fit theo dòng, dòng của cùng một người rơi vào cả phần học lẫn phần chấm. Mô hình "nhớ" được người đó, kể cả việc họ có mua hay không.
+   - Hệ quả là tập S bị dồn những người nhận voucher và đã mua, nên lợi ích đo được bị thổi phồng.
+   - Muốn chia theo người dùng thì phải có mã người dùng. Dữ liệu không có, và Bước 4 đã thử dựng lại nhưng không được.
+2. **Chỉ một chiều kết quả đọc được.** Learner học trên RCT mà thắng thì không tách được thắng thật với rò rỉ. Chỉ kết quả thua mới có nghĩa.
+3. **Lực thống kê quá thấp.** Mỗi nửa RCT khoảng 90 nghìn dòng. Lần thăm dò trước khi khoá cho CI khoảng ±0,18–0,20 đ% và thứ hạng learner đảo qua các lần chia (mục 10).
+
+**Thay thế:**
+- Câu hỏi "kết quả kém là do dữ liệu train thiên lệch, hay do hiệu ứng ít khác biệt giữa khách" được trả lời một phần bằng GATES ở Bước 8 (mục 6, dòng 2, giữ nguyên).
+- Phần thiết kế đợt thử tiếp theo (Bước 9) sẽ đề xuất random **theo khách hàng**, để dữ liệu thử nghiệm sau này dùng được cho việc học.
+
+**Đường Qini:** thông tin giữ nguyên, chỉ đổi cách trình bày. Bước 8 vẽ "lợi ích so với chọn ngẫu nhiên theo ngân sách" (5%–100%), có dải CI 95% từ **cùng** 1.000 lần bootstrap ở 11.2, và có thêm dải ở deff = 4. Đường này là đường Qini đã đổi sang đơn vị "chuyển đổi tăng thêm trên 100 khách". Không vẽ thêm một đường Qini riêng.
