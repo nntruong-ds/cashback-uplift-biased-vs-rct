@@ -106,3 +106,8 @@ evaluate:
   deff_grid: [1, 2, 4, 6]          # PREREG 11.1
   gates_bins: 5                    # GATES theo ngũ phân vị điểm (PREREG mục 6)
   expected_duplicates: 4388        # PREREG 11.2: đếm khác thì dừng
+
+# Bước 9 — lực thống kê nhìn lại + cỡ mẫu cho đợt thử sau (không kiểm định mới)
+power:
+  h2_targets: [0.05, 0.03]         # nếu uplift hơn P(mua) chừng này / 100 khách thì cần bao nhiêu khách?
+  curve_targets: [0.03, 0.05, 0.075, 0.1, 0.125, 0.15, 0.2]
