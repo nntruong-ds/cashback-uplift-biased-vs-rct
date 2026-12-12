@@ -116,3 +116,10 @@ power:
 placebo:
   n_perm: 200
   balance_budgets: [0.1, 0.3, 0.5]   # mô tả: tỷ lệ người nhận trong S ở các ngân sách đã đánh giá
+
+# Bước 11 — quy ra tiền (mô tả). Dữ liệu KHÔNG có giá trị đơn hàng → m, c là GIẢ ĐỊNH; kết luận phụ thuộc tỷ số c/m
+money:
+  budgets: [0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0]
+  margin_vnd: [50000, 100000, 200000]     # m: lợi nhuận ngân hàng / người bán thu từ MỘT giao dịch
+  cashback_vnd: [5000, 10000, 20000]      # c: tiền hoàn cho MỘT giao dịch
+  scenario: {margin_vnd: 100000, cashback_vnd: 10000, customers: 1000000}   # ví dụ minh hoạ: c/m = 10%, số tròn

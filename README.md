@@ -19,5 +19,6 @@ make learners   # T-learner, DR-learner, P(buy): tuned on a train holdout, score
 make evaluate   # the one pre-registered evaluation on the RCT (paired bootstrap, Holm, cluster sensitivity)
 make power      # realised MDE of this RCT and sample size for the next test
 make placebo    # permute is_treat 200 times: the gain must vanish
+make money      # break-even cashback (as % of margin per purchase) and profit under stated assumptions
 make test
 ```

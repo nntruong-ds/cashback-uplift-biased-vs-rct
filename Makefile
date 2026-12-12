@@ -4,7 +4,7 @@ PY   ?= .venv/bin/python
 SHELL := /bin/bash
 .SHELLFLAGS := -o pipefail -c
 
-.PHONY: setup download data prereg diagnose propensity ate learners evaluate power placebo test
+.PHONY: setup download data prereg diagnose propensity ate learners evaluate power placebo money test
 
 ## Bước 0: tạo môi trường đúng phiên bản đã pin
 setup:
@@ -51,6 +51,10 @@ power:
 ## Bước 10: placebo — xáo trộn is_treat 200 lần, Δ phải về quanh 0 (cần make evaluate trước)
 placebo:
 	$(PY) -m cbu.placebo
+
+## Bước 11: quy ra tiền — c/m hoà vốn, lãi theo giả định m, c (cần make learners trước)
+money:
+	$(PY) -m cbu.money
 
 test:
 	$(PY) -m pytest -q
