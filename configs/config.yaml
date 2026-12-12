@@ -99,3 +99,10 @@ learners:
     min_child_samples: [200, 2000]
     n_estimators: [100, 300, 600]
   curve_budgets: [0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0]   # hình mô tả trên phần giữ lại
+
+# Bước 8 — đánh giá trên RCT (PREREG mục 3–7, 11.1–11.4). Mọi thứ đã khoá đọc từ prereg:, ở đây chỉ phần mô tả
+evaluate:
+  curve_budgets: [0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0]   # đường lợi ích theo ngân sách (thay Qini)
+  deff_grid: [1, 2, 4, 6]          # PREREG 11.1
+  gates_bins: 5                    # GATES theo ngũ phân vị điểm (PREREG mục 6)
+  expected_duplicates: 4388        # PREREG 11.2: đếm khác thì dừng

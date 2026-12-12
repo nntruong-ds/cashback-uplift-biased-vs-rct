@@ -16,5 +16,6 @@ make diagnose   # RCT balance, train vs RCT shift, base rates
 make propensity # overlap, ESS, balance after weighting
 make ate        # naive / IPW / AIPW on the campaign log vs the RCT ATE
 make learners   # T-learner, DR-learner, P(buy): tuned on a train holdout, scores for the RCT
+make evaluate   # the one pre-registered evaluation on the RCT (paired bootstrap, Holm, cluster sensitivity)
 make test
 ```

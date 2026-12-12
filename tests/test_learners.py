@@ -75,3 +75,8 @@ def test_main_uplift_models_find_responders_pbuy_finds_buyers(cfg):
     assert r["overlap"][("dr_learner", "p_buy")] < 0.3  # hai mô hình chọn hai nhóm khách khác nhau
     for f in ["learners.md", "figures/learners_holdout.png"]:
         assert (cfg["paths"]["reports"] / f).exists()
+
+
+def test_top_k_rounds_half_up_as_prereg():
+    m = Lr.top_k_mask(np.arange(5.0), 0.5, np.zeros(5))  # 0,5 × 5 = 2,5 → 3 (round() sẽ cho 2)
+    assert m.sum() == 3 and m[2:].all()

@@ -46,10 +46,13 @@ def holdout_split(y: np.ndarray, t: np.ndarray, frac: float, seed: int) -> tuple
 
 
 def top_k_mask(score: np.ndarray, k: float, key: np.ndarray) -> np.ndarray:
-    """Chọn round(k·n) dòng điểm cao nhất; hai dòng cùng điểm xếp theo khoá ngẫu nhiên `key`."""
+    """Chọn floor(k·n + 0,5) dòng điểm cao nhất (PREREG 11.2); cùng điểm thì xếp theo khoá ngẫu nhiên `key`.
+
+    Không dùng round(): Python làm tròn ,5 về số chẵn (round(90834,5) = 90834).
+    """
     order = np.lexsort((key, -score))  # khoá cuối là khoá chính: điểm giảm dần, rồi tới key
     mask = np.zeros(len(score), bool)
-    mask[order[:int(round(k * len(score)))]] = True
+    mask[order[:int(np.floor(k * len(score) + 0.5))]] = True
     return mask
 
 
