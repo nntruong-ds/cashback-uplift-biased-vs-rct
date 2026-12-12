@@ -125,4 +125,4 @@ planning:
 ## 11. Nhật ký thay đổi sau khi khoá
 | Ngày | Thay đổi | Lý do | Ảnh hưởng tới kết quả nào |
 |---|---|---|---|
-| — | (chưa có) | | |
+| 12/12/2026 (Bước 4, trước mọi đánh giá) | **Thêm giới hạn**, không đổi so sánh chính, tiêu chí hay khối LOCKED | Trong RCT, LightGBM đoán được `is_treat` từ feature (AUC out-of-fold 0,686; logistic 0,522; xáo trộn nhãn 0,502), và dòng gần nhất cùng nhóm 72,6% (ngẫu nhiên 50,1%). Trung bình hai nhóm vẫn cân bằng (Bước 3). Nhiều khả năng voucher được gán theo đơn vị lớn hơn dòng (vd người dùng có nhiều dòng). Không có mã người dùng nên không dựng lại được đơn vị đó (thử k-means: không bắt được). | CI bootstrap theo dòng của **mọi** so sánh (mục 4–5) có thể hẹp hơn thực tế; mức độ không đo được. Kết luận "thắng" có cận dưới CI sát 0 phải được nói kèm giới hạn này. |

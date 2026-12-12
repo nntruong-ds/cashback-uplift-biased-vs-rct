@@ -62,7 +62,7 @@ def ess(w: np.ndarray) -> float:
     return w.sum() ** 2 / (w ** 2).sum()
 
 
-def _model(params: dict, seed: int, threads: int) -> lgb.LGBMClassifier:
+def make_lgbm(params: dict, seed: int, threads: int) -> lgb.LGBMClassifier:
     return lgb.LGBMClassifier(**params, random_state=seed, n_jobs=threads, verbose=-1)
 
 
@@ -77,7 +77,7 @@ def domain_classifier(x_train: np.ndarray, x_rct: np.ndarray, params: dict, fold
     y = np.r_[np.zeros(len(x_train)), np.ones(len(x_rct))]
     oof, gain = np.zeros(len(y)), np.zeros(x.shape[1])
     for fit_idx, pred_idx in StratifiedKFold(folds, shuffle=True, random_state=seed).split(x, y):
-        m = _model(params, seed, threads).fit(x[fit_idx], y[fit_idx])
+        m = make_lgbm(params, seed, threads).fit(x[fit_idx], y[fit_idx])
         oof[pred_idx] = m.predict_proba(x[pred_idx])[:, 1]
         gain += m.booster_.feature_importance("gain")
     return {"auc": roc_auc_score(y, oof), "p_train": oof[:len(x_train)],
@@ -97,7 +97,7 @@ def base_rates(train: pd.DataFrame, rct: pd.DataFrame, p_c: np.ndarray, clip: li
     y_tr = train.loc[c_tr, "label"].to_numpy()
     p = np.clip(p_c, *clip)
     w = p / (1 - p)
-    m = _model(params, seed, threads).fit(train.loc[c_tr, FEATS].to_numpy(), y_tr)
+    m = make_lgbm(params, seed, threads).fit(train.loc[c_tr, FEATS].to_numpy(), y_tr)
     return {
         "train": y_tr.mean(),
         "rct": rct.loc[c_rct, "label"].mean(),

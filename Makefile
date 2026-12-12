@@ -4,7 +4,7 @@ PY   ?= .venv/bin/python
 SHELL := /bin/bash
 .SHELLFLAGS := -o pipefail -c
 
-.PHONY: setup download data prereg diagnose test
+.PHONY: setup download data prereg diagnose propensity test
 
 ## Bước 0: tạo môi trường đúng phiên bản đã pin
 setup:
@@ -27,6 +27,10 @@ prereg:
 ## Bước 3: cân bằng RCT, lệch train ↔ RCT, tỷ lệ nền
 diagnose:
 	$(PY) -m cbu.diagnose
+
+## Bước 4: propensity, vùng chồng lấn, ESS, cân bằng sau cân
+propensity:
+	$(PY) -m cbu.propensity
 
 test:
 	$(PY) -m pytest -q
