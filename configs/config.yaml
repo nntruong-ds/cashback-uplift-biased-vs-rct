@@ -58,3 +58,14 @@ prereg:
   planning:
     power: 0.80
     concentration: [1.0, 1.5, 2.0, 2.5]
+
+# Bước 3 — chẩn đoán (chỉ mô tả, không thuộc tiền đăng ký)
+diagnose:
+  folds: 2                         # cross-fit domain classifier → xác suất out-of-fold cho mọi dòng
+  domain_clip: [0.01, 0.99]        # cắt P(rct|x) trước khi đổi thành trọng số
+  lgbm:                            # dùng chung cho domain classifier và mô hình tỷ lệ nền
+    n_estimators: 300
+    learning_rate: 0.05
+    num_leaves: 63
+    min_child_samples: 200
+    colsample_bytree: 0.8

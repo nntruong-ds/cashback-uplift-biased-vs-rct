@@ -1,6 +1,6 @@
 # Tiền đăng ký (pre-registration) — đánh giá policy hoàn tiền trên RCT
 
-**Khoá ngày 12/12/2026.** Mốc thời gian chính thức là **commit git đầu tiên chứa file này**. Commit đó phải có trước mọi lần chạy đánh giá trên RCT (Bước 5 trở đi).
+**Khoá ngày 12/12/2026** — commit `0367556` (2026-12-12 14:47:35 +0700). Mốc thời gian chính thức là **commit git đầu tiên chứa file này**. Commit đó phải có trước mọi lần chạy đánh giá trên RCT (Bước 5 trở đi).
 
 Sau khi khoá, **không sửa** các mục 1–9 và khối LOCKED. Mọi thay đổi chỉ được **ghi thêm** vào mục 11 (Nhật ký thay đổi), kèm ngày và lý do, và kết quả liên quan phải gắn nhãn *"ngoài tiền đăng ký"*.
 
