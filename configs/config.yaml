@@ -80,3 +80,13 @@ propensity:
     num_leaves: 63
     min_child_samples: 200
     colsample_bytree: 0.8
+
+# Bước 5 — ATE mô tả: train (ngây thơ / plug-in / IPW / AIPW) cạnh RCT; mức cắt e lấy từ propensity.clip_grid
+ate:
+  deff_grid: [1, 2, 4]             # CI của RCT nếu dòng không độc lập (Bước 4: nghi gán theo cụm)
+  lgbm:                            # μ0, μ1 = P(mua | x, nhóm), cross-fit theo prereg.crossfit_folds
+    n_estimators: 400
+    learning_rate: 0.05
+    num_leaves: 31
+    min_child_samples: 200
+    colsample_bytree: 0.8

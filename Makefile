@@ -4,7 +4,7 @@ PY   ?= .venv/bin/python
 SHELL := /bin/bash
 .SHELLFLAGS := -o pipefail -c
 
-.PHONY: setup download data prereg diagnose propensity test
+.PHONY: setup download data prereg diagnose propensity ate test
 
 ## Bước 0: tạo môi trường đúng phiên bản đã pin
 setup:
@@ -31,6 +31,10 @@ diagnose:
 ## Bước 4: propensity, vùng chồng lấn, ESS, cân bằng sau cân
 propensity:
 	$(PY) -m cbu.propensity
+
+## Bước 5: ATE ngây thơ / IPW / AIPW trên train cạnh ATE của RCT (cần make propensity trước)
+ate:
+	$(PY) -m cbu.ate
 
 test:
 	$(PY) -m pytest -q

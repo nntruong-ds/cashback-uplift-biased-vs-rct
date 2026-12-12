@@ -12,5 +12,8 @@ make setup      # venv + pinned packages
 make download   # ~100 MB zip, checksums verified against the published ones
 make data       # CSV → parquet + reports/data_card.md
 make prereg     # config must match the locked block in PREREG.md; planned power
+make diagnose   # RCT balance, train vs RCT shift, base rates
+make propensity # overlap, ESS, balance after weighting
+make ate        # naive / IPW / AIPW on the campaign log vs the RCT ATE
 make test
 ```
