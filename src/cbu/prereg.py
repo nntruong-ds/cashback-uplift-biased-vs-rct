@@ -20,6 +20,9 @@ from cbu.config import ROOT, load_config
 
 PREREG = ROOT / "PREREG.md"
 LOCK_COMMIT = "0367556"  # commit khoá PREREG (Bước 2)
+CHANGELOG_COMMIT = "9f11b1f"  # bản mục 11 cuối cùng TRƯỚC Bước 8 (11.1–11.4); sau đó mục 11 chỉ được ghi thêm
+# Các số PREREG 11.2 chốt bằng chữ nhưng nằm ngoài khối LOCKED → kiểm riêng ở locked_config()
+PINNED_11_2 = {("placebo", "n_perm"): 200, ("evaluate", "expected_duplicates"): 4388}
 _BLOCK = re.compile(r"<!-- LOCKED:BEGIN -->\s*```yaml\n(.*?)```\s*<!-- LOCKED:END -->", re.S)
 
 
@@ -60,15 +63,33 @@ def frozen_part(text: str) -> str:
     return text[text.index("## 1. "):text.index("## 11. ")]
 
 
-def check_frozen(path: Path = PREREG, commit: str = LOCK_COMMIT) -> None:
-    """So mục 1–10 + khối LOCKED với đúng bản trong commit khoá (git), không phải với chính file đang mở.
+def changelog_part(text: str) -> str:
+    """Mục 11 (nhật ký thay đổi), từ tiêu đề tới hết file."""
+    return text[text.index("## 11. "):]
+
+
+def _git_show(path: Path, commit: str) -> str:
+    """Nội dung file ở một commit. Clone nông (--depth 1) hay tải ZIP thì không có commit cũ → báo rõ cách sửa."""
+    res = subprocess.run(["git", "-C", str(path.parent), "show", f"{commit}:{path.name}"],
+                         capture_output=True, text=True)
+    if res.returncode != 0:
+        raise PreregMismatch(f"không đọc được {path.name} ở commit {commit}: cần bản clone đủ lịch sử git "
+                             "(không dùng --depth 1, không tải ZIP) để kiểm khoá PREREG")
+    return res.stdout
+
+
+def check_frozen(path: Path = PREREG, commit: str = LOCK_COMMIT, log_commit: str = CHANGELOG_COMMIT) -> None:
+    """So với git, không so với chính file đang mở:
+    (1) mục 1–10 + khối LOCKED phải giống hệt bản trong commit khoá;
+    (2) mục 11 hiện tại phải BẮT ĐẦU bằng đúng mục 11 của log_commit, tức chỉ được ghi thêm ở cuối.
 
     Sửa cả config lẫn PREREG.md cho khớp nhau thì check_locked vẫn qua — hàm này bắt được trường hợp đó.
     """
-    old = subprocess.run(["git", "-C", str(path.parent), "show", f"{commit}:{path.name}"],
-                         capture_output=True, text=True, check=True).stdout
-    if frozen_part(old) != frozen_part(path.read_text(encoding="utf-8")):
+    now = path.read_text(encoding="utf-8")
+    if frozen_part(_git_show(path, commit)) != frozen_part(now):
         raise PreregMismatch(f"{path.name}: mục 1–10 hoặc khối LOCKED khác bản trong commit khoá {commit}")
+    if not changelog_part(now).startswith(changelog_part(_git_show(path, log_commit)).rstrip("\n")):
+        raise PreregMismatch(f"{path.name}: mục 11 đã bị sửa (không chỉ ghi thêm) so với commit {log_commit}")
 
 
 def locked_config() -> dict:
@@ -81,6 +102,9 @@ def locked_config() -> dict:
     check_frozen()
     if cfg["seed"] != cfg["prereg"]["seed"]:
         raise PreregMismatch(f"seed {cfg['seed']} khác seed đã khoá {cfg['prereg']['seed']}")
+    for (sec, key), want in PINNED_11_2.items():
+        if cfg.get(sec, {}).get(key) != want:
+            raise PreregMismatch(f"{sec}.{key} = {cfg.get(sec, {}).get(key)!r}, PREREG 11.2 chốt {want}")
     return cfg
 
 

@@ -110,6 +110,7 @@ evaluate:
 # Bước 9 — lực thống kê nhìn lại + cỡ mẫu cho đợt thử sau (không kiểm định mới)
 power:
   h2_targets: [0.05, 0.03]         # nếu uplift hơn P(mua) chừng này / 100 khách thì cần bao nhiêu khách?
+  shrunk_delta: 0.08               # Δ thận trọng cho câu hỏi P(mua) vs ngẫu nhiên (≈ 0,6 × Δ quan sát; giả định, chọn sau kết quả)
   curve_targets: [0.03, 0.05, 0.075, 0.1, 0.125, 0.15, 0.2]
 
 # Bước 10 — placebo (PREREG 7.3, 11.2 điểm 8): số lần hoán vị đã chốt ở 11.2; seed lấy từ prereg

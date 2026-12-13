@@ -18,7 +18,7 @@ from scipy.stats import norm
 
 from cbu.config import set_seed
 from cbu.evaluate import build_masks, comparisons, delta, tau_hat
-from cbu.learners import MODELS
+from cbu.learners import MODELS, load_rct_scores, tie_key
 from cbu.prereg import locked_config, mde_policy_vs_random, power_table
 
 
@@ -43,7 +43,7 @@ def power_at(delta_true: float, se: float, alpha: float) -> float:
     return float(1 - norm.cdf(norm.ppf(1 - alpha / 2) - delta_true / se))
 
 
-def plot_n(targets: list[float], rows: dict, out: Path) -> None:
+def plot_n(targets: list[float], rows: dict, n_now: int, out: Path) -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -57,13 +57,13 @@ def plot_n(targets: list[float], rows: dict, out: Path) -> None:
     for name, ns in rows.items():
         c, ls = styles[name]
         ax.plot(targets, np.array(ns) / 1e6, color=c, ls=ls, lw=2, marker="o", ms=4, label=name)
-    ax.axhline(0.181669, color=muted, lw=1, ls="--")
-    ax.text(targets[-1], 0.2, "cỡ RCT hiện tại", ha="right", va="bottom", fontsize=8, color=muted)
+    ax.axhline(n_now / 1e6, color=muted, lw=1, ls="--")
+    ax.text(targets[-1], n_now / 1e6 * 1.1, "cỡ RCT hiện tại", ha="right", va="bottom", fontsize=8, color=muted)
     ax.set_yscale("log")
     ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))  # 0.1, 1, 10 thay vì 10⁻¹
     ax.set_xlabel("Δ muốn phát hiện (chuyển đổi tăng thêm / 100 khách), power 80%", color=ink)
     ax.set_ylabel("số khách cần (triệu, thang log)", color=ink)
-    ax.set_title("Cần bao nhiêu khách để thấy chênh lệch giữa hai cách chọn khách", color=ink, fontsize=11, loc="left")
+    ax.set_title("Cần bao nhiêu khách để thấy P(mua) hơn chọn ngẫu nhiên", color=ink, fontsize=11, loc="left")
     ax.grid(axis="y", color="#e6e5e1", lw=0.6, which="both")
     ax.tick_params(colors=muted)
     for s in ax.spines.values():
@@ -102,11 +102,13 @@ def write_report(path: Path, r: dict) -> None:
         "",
         f"- Nếu Δ thật đúng bằng Δ quan sát của so sánh chính ({f(r['rows'][0]['d'])}), một RCT y hệt chỉ có khoảng "
         f"**{r['power_main']:.0%}** cơ hội ra \"thắng\" (deff 1), và {r['power_main4']:.0%} ở deff = 4.",
-        "  Đây **không** phải \"power quan sát\" để biện minh kết quả; nó là con số lập kế hoạch cho lần thử sau.",
+        "  ⚠️ Đây **chính là** \"power quan sát\" (tính từ chính Δ vừa đo): nó chỉ là cách viết lại của p-value, "
+        "không phải bằng chứng kết quả đáng tin. Chỉ dùng để minh hoạ \"nếu hiệu ứng thật đúng bằng chừng này\" — "
+        "và vì Δ được báo là do nó vừa đủ có ý nghĩa, hiệu ứng thật nhiều khả năng **nhỏ hơn**.",
         "",
         "## 3. Cần bao nhiêu khách cho đợt thử tiếp theo",
-        "Suy từ SE đo được: n_mới = n · (z·SE/Δ)² · [p(1−p) hiện tại / p(1−p) mới] · deff. "
-        "Hai câu hỏi đáng thử, mỗi câu một mục tiêu Δ:",
+        "Suy từ SE đo được **của đúng so sánh sẽ thử**: n_mới = n · (z·SE/Δ)² · [p(1−p) hiện tại / p(1−p) mới] · deff. "
+        "Các mục tiêu Δ là **giả định chọn sau khi thấy kết quả**: Δ quan sát (lạc quan) và một Δ thận trọng nhỏ hơn.",
         "",
         "| Câu hỏi | Δ muốn thấy | SE tham chiếu | 50/50 | 50/50, deff 4 | 85/15 | 85/15, deff 4 | 90/10 |",
         "|---|---:|---:|---:|---:|---:|---:|---:|",
@@ -129,20 +131,20 @@ def main(cfg: dict | None = None) -> dict:
     alpha, power, seed = pr["primary"]["alpha"], pr["planning"]["power"], pr["seed"]
     set_seed(seed)
     pq, rep = cfg["paths"]["parquet"], cfg["paths"]["reports"]
-    rct = pd.read_parquet(pq / "rct.parquet", columns=["data_id", "label", "is_treat"])
-    scores = pd.read_parquet(pq / "scores_rct.parquet")
-    if not scores.data_id.equals(rct.data_id):
-        raise ValueError("scores_rct.parquet lệch với rct.parquet — chạy lại make learners")
-    boot = pd.read_parquet(pq / "eval_bootstrap.parquet")
+    rct, scores = load_rct_scores(pq, ["label", "is_treat"])
+    boot_path = pq / "eval_bootstrap.parquet"
+    if boot_path.stat().st_mtime < (pq / "scores_rct.parquet").stat().st_mtime:
+        raise ValueError("eval_bootstrap.parquet cũ hơn scores_rct.parquet — chạy lại make evaluate trước")
+    boot = pd.read_parquet(boot_path)
     y, t = rct.label.to_numpy(float), rct.is_treat.to_numpy(float)
     n, p_now = len(y), t.mean()
-    key = np.random.default_rng(seed).random(n)
+    key = tie_key(seed, n)
     z = z_power(alpha, power)
 
     # Δ điểm: tính lại bằng đúng hàm của Bước 8 (không bootstrap) → khớp evaluation.md
     k = pr["primary"]["budget"]
     budgets = sorted({k} | {c[2] for c in pr["secondary"]["comparisons"]})
-    book = build_masks(scores, key, budgets, 5, None, k)
+    book = build_masks(scores, key, budgets, cfg["evaluate"]["gates_bins"], None, k)
     tau0 = tau_hat(book.matrix(), y, t, np.ones(n))
     rows = []
     for c in comparisons(pr):
@@ -161,10 +163,16 @@ def main(cfg: dict | None = None) -> dict:
     check = {"q_top": q_top, "q_rest": q_rest, "q_mean": q_mean, "ratio": q_top / q_mean,
              "se_formula": se_formula, "se_boot": main_r["se"]}
 
-    # (3) cỡ mẫu cho đợt sau: hai câu hỏi, SE tham chiếu lấy từ so sánh tương ứng
+    # (3) cỡ mẫu cho đợt sau: SE tham chiếu lấy từ ĐÚNG so sánh sẽ thử (Bước 8 lưu Δ* của từng mô hình vs ngẫu nhiên)
     se_h2 = next(x["se"] for x in rows if x["name"] == "H2")
+    se_pbuy = float(boot["p_buy_vs_random"].std(ddof=1))
+    d_pbuy = float(delta(tau0, book, "p_buy", "random", k))
     questions = [
-        {"label": "Chọn theo mô hình có hơn ngẫu nhiên, **vững cả khi gán theo cụm**?", "delta": main_r["d"],
+        {"label": "**P(mua)** top 30% có hơn ngẫu nhiên? (câu hỏi đề xuất; Δ = Δ quan sát của P(mua))",
+         "delta": d_pbuy, "se": se_pbuy, "se_from": "P(mua) vs ngẫu nhiên"},
+        {"label": f"Như trên, Δ thận trọng = {pw['shrunk_delta']:g} (giả định)", "delta": pw["shrunk_delta"],
+         "se": se_pbuy, "se_from": "P(mua) vs ngẫu nhiên"},
+        {"label": "DR-learner top 30% có hơn ngẫu nhiên? (Δ = Δ quan sát)", "delta": main_r["d"],
          "se": main_r["se"], "se_from": "chính"},
         *[{"label": f"Uplift có hơn P(mua) {dlt:g} / 100 khách?", "delta": dlt, "se": se_h2, "se_from": "H2"}
           for dlt in pw["h2_targets"]],
@@ -175,7 +183,7 @@ def main(cfg: dict | None = None) -> dict:
 
     planned = list(power_table(cfg)["rows"][k].values())  # MDE đã dự kiến ở Bước 2 (các kịch bản tập trung)
     targets = pw["curve_targets"]
-    curve = {f"{a}/{100 - a}, {lab}": [n_for(dl, main_r["se"], n, p_now, a / 100, d, alpha, power) for dl in targets]
+    curve = {f"{a}/{100 - a}, {lab}": [n_for(dl, se_pbuy, n, p_now, a / 100, d, alpha, power) for dl in targets]
              for a in (50, 85) for d, lab in [(1, "dòng độc lập"), (4, "deff = 4")]}
 
     r = {"alpha": alpha, "power": power, "z": z, "check": check, "rows": rows, "needs": questions,
@@ -184,7 +192,7 @@ def main(cfg: dict | None = None) -> dict:
          "power_main4": power_at(main_r["d"], main_r["se"] * 2, alpha),
          "split_factor": {s: (0.5 * 0.5) / (s * (1 - s)) for s in splits}}
     rep.mkdir(parents=True, exist_ok=True)
-    plot_n(targets, curve, rep / "figures" / "sample_size.png")
+    plot_n(targets, curve, n, rep / "figures" / "sample_size.png")
     write_report(rep / "power.md", r)
     print(f"SE so sánh chính: công thức Bước 2 {se_formula:.3f} | bootstrap {main_r['se']:.3f}")
     print(f"MDE thật so sánh chính: {z * main_r['se']:.3f} (deff 4: {2 * z * main_r['se']:.3f}); Δ quan sát {main_r['d']:.3f}")

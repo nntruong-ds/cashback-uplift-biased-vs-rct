@@ -77,10 +77,31 @@ def test_frozen_edit_caught_but_change_log_allowed(tmp_path):
     _git(tmp_path, "commit", "-qm", "khoá")
     commit = "HEAD"
     f.write_text("# x\n## 1. Câu hỏi\nk = 0,30\n## 11. Nhật ký\n| thêm một dòng |\n", encoding="utf-8")
-    prereg.check_frozen(f, commit)  # ghi thêm vào mục 11: hợp lệ
+    prereg.check_frozen(f, commit, commit)  # ghi thêm vào CUỐI mục 11: hợp lệ
     f.write_text("# x\n## 1. Câu hỏi\nk = 0,20\n## 11. Nhật ký\n", encoding="utf-8")
     with pytest.raises(prereg.PreregMismatch, match="commit khoá"):
-        prereg.check_frozen(f, commit)
+        prereg.check_frozen(f, commit, commit)
+
+
+def test_changelog_rewrite_caught(tmp_path):
+    f = tmp_path / "PREREG.md"
+    f.write_text("# x\n## 1. Câu hỏi\n## 11. Nhật ký\n| dòng cũ |\n", encoding="utf-8")
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", "PREREG.md")
+    _git(tmp_path, "commit", "-qm", "nhật ký trước đánh giá")
+    f.write_text("# x\n## 1. Câu hỏi\n## 11. Nhật ký\n| dòng cũ ĐÃ SỬA |\n", encoding="utf-8")
+    with pytest.raises(prereg.PreregMismatch, match="mục 11 đã bị sửa"):
+        prereg.check_frozen(f, "HEAD", "HEAD")
+
+
+def test_missing_lock_commit_gives_clear_message(tmp_path):
+    f = tmp_path / "PREREG.md"
+    f.write_text("# x\n## 1. Câu hỏi\n## 11. Nhật ký\n", encoding="utf-8")
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", "PREREG.md")
+    _git(tmp_path, "commit", "-qm", "một commit")
+    with pytest.raises(prereg.PreregMismatch, match="đủ lịch sử git"):   # như clone --depth 1
+        prereg.check_frozen(f, "0367556", "0367556")
 
 
 def test_locked_config_rejects_other_seed(tmp_path, monkeypatch):

@@ -4,7 +4,6 @@ import pytest
 
 from cbu import evaluate as E
 from cbu import money as M
-from tests.test_evaluate import cfg  # noqa: F401  (dùng lại RCT giả của Bước 8)
 
 
 def test_formulas_by_hand():
@@ -31,14 +30,14 @@ def test_bootstrap_matches_step8_worlds():
     assert np.allclose(y1 - y0, E.bootstrap_tau(masks, y, t, 50, 42))  # cùng seed, cùng thứ tự rút → cùng τ*
 
 
-def test_main_end_to_end(cfg):  # noqa: F811
-    cfg["money"] = {"budgets": [0.1, 0.3, 1.0], "margin_vnd": [100], "cashback_vnd": [1, 50],
+def test_main_end_to_end(rct_cfg):
+    rct_cfg["money"] = {"budgets": [0.1, 0.3, 1.0], "margin_vnd": [100], "cashback_vnd": [1, 50],
                     "scenario": {"margin_vnd": 100, "cashback_vnd": 1, "customers": 1000}}
-    r = M.main(cfg)
+    r = M.main(rct_cfg)
     assert r["curves"]["dr_learner"]["be"][r["i_k"]] > r["curves"]["random"]["be"][r["i_k"]]  # DR chọn đúng người nhạy
     for d in r["diffs"]:
         assert d["d"] == pytest.approx(d["gain"] + d["saved"])
     cheap, dear = r["grid"]
     assert cheap["profit"]["dr_learner"] > dear["profit"]["dr_learner"]
     for f in ["money.md", "figures/break_even.png"]:
-        assert (cfg["paths"]["reports"] / f).exists()
+        assert (rct_cfg["paths"]["reports"] / f).exists()

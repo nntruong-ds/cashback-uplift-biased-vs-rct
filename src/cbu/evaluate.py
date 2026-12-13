@@ -8,6 +8,7 @@ Ghi: reports/evaluation.md, reports/figures/budget_curve.png, reports/figures/ga
      data/interim/eval_bootstrap.parquet (Δ* của mọi so sánh, Bước 9–10 dùng lại)
 
 Sửa file này SAU khi đã chạy trên RCT thì phải ghi vào PREREG mục 11 và gắn nhãn "ngoài tiền đăng ký".
+(Đã sửa một lần sau Bước 8, chỉ phần báo cáo và cấu trúc code, mọi con số giữ nguyên: PREREG 11.5.)
 """
 from __future__ import annotations
 
@@ -20,14 +21,14 @@ from scipy.stats import norm
 
 from cbu.config import set_seed
 from cbu.diagnose import FEATS, make_lgbm
-from cbu.learners import MODELS, top_k_mask
+from cbu.learners import MODELS, load_rct_scores, tie_key, top_k_mask
 from cbu.prereg import locked_config
 
 
 # ---------- công thức (PREREG mục 3) ----------
 
-def tau_hat(masks: np.ndarray, y: np.ndarray, t: np.ndarray, w: np.ndarray) -> np.ndarray:
-    """τ̂ của nhiều tập khách cùng lúc: tỷ lệ mua (có trọng số w) của người nhận − của người không nhận.
+def arm_rates(masks: np.ndarray, y: np.ndarray, t: np.ndarray, w: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Tỷ lệ mua (có trọng số w) của người nhận (Y1) và người không nhận (Y0) trong nhiều tập khách cùng lúc.
 
     masks: ma trận (số tập × n) gồm 0/1. w: số lần mỗi dòng được rút (bootstrap) hoặc 1 (dữ liệu gốc).
     Một phép nhân ma trận cho cả bốn tổng của mọi tập → nhanh khi lặp 1.000 lần. Nhóm rỗng → NaN.
@@ -35,25 +36,45 @@ def tau_hat(masks: np.ndarray, y: np.ndarray, t: np.ndarray, w: np.ndarray) -> n
     v = np.column_stack([w * t * y, w * t, w * (1 - t) * y, w * (1 - t)])
     s = masks @ v
     with np.errstate(invalid="ignore", divide="ignore"):
-        return s[:, 0] / s[:, 1] - s[:, 2] / s[:, 3]
+        return s[:, 0] / s[:, 1], s[:, 2] / s[:, 3]
 
 
-def bootstrap_tau(masks: np.ndarray, y: np.ndarray, t: np.ndarray, n_boot: int, seed: int) -> np.ndarray:
+def tau_hat(masks: np.ndarray, y: np.ndarray, t: np.ndarray, w: np.ndarray) -> np.ndarray:
+    """τ̂ = Y1 − Y0 của từng tập (PREREG mục 3)."""
+    y1, y0 = arm_rates(masks, y, t, w)
+    return y1 - y0
+
+
+def bootstrap_rates(masks: np.ndarray, y: np.ndarray, t: np.ndarray, n_boot: int,
+                    seed: int) -> tuple[np.ndarray, np.ndarray]:
     """PREREG 11.2: default_rng(seed); mỗi lần rút có hoàn lại trong nhóm nhận TRƯỚC, rồi nhóm không nhận,
-    giữ nguyên cỡ từng nhóm. Cùng một bộ chỉ số cho mọi tập (paired). Trả về (n_boot × số tập)."""
+    giữ nguyên cỡ từng nhóm. Cùng một bộ chỉ số cho mọi tập (paired). Trả về Y1*, Y0* (n_boot × số tập).
+
+    Bước 11 (tiền) dùng chính hàm này → cùng các "thế giới giả định" với Bước 8.
+    """
     rng = np.random.default_rng(seed)
     it, ic = np.flatnonzero(t == 1), np.flatnonzero(t == 0)
-    out = np.empty((n_boot, masks.shape[0]))
+    y1, y0 = np.empty((n_boot, masks.shape[0])), np.empty((n_boot, masks.shape[0]))
     w = np.zeros(len(y))
     for b in range(n_boot):
         w[it] = np.bincount(rng.integers(0, len(it), len(it)), minlength=len(it))
         w[ic] = np.bincount(rng.integers(0, len(ic), len(ic)), minlength=len(ic))
-        out[b] = tau_hat(masks, y, t, w)
-    return out
+        y1[b], y0[b] = arm_rates(masks, y, t, w)
+    return y1, y0
+
+
+def bootstrap_tau(masks: np.ndarray, y: np.ndarray, t: np.ndarray, n_boot: int, seed: int) -> np.ndarray:
+    """τ* = Y1* − Y0* của mọi tập, mọi lần rút (n_boot × số tập)."""
+    y1, y0 = bootstrap_rates(masks, y, t, n_boot, seed)
+    return y1 - y0
 
 
 def p_boot(d_star: np.ndarray) -> float:
-    """p hai phía = 2·min(tỷ lệ Δ* ≤ 0, tỷ lệ Δ* ≥ 0), chặn ở 1 (PREREG mục 5)."""
+    """p hai phía = 2·min(tỷ lệ Δ* ≤ 0, tỷ lệ Δ* ≥ 0), chặn ở 1 (PREREG mục 5).
+
+    NaN bị bỏ trước: NaN không ≤ 0 mà cũng không ≥ 0, để lại thì p bị kéo về 0 một cách sai.
+    """
+    d_star = d_star[np.isfinite(d_star)]
     return min(1.0, 2 * min(np.mean(d_star <= 0), np.mean(d_star >= 0)))
 
 
@@ -74,13 +95,18 @@ def verdict(lo: float, hi: float) -> str:
 
 
 def deff_ci(d: float, lo: float, hi: float, deff: float) -> tuple[float, float]:
-    """PREREG 11.1: nới CI theo dòng ra √deff lần, quanh cùng ước lượng điểm (giữ độ lệch hai phía)."""
+    """PREREG 11.1: nới CI theo dòng ra √deff lần, quanh cùng ước lượng điểm (giữ độ lệch hai phía).
+
+    Cần lo ≤ d ≤ hi: nếu ước lượng điểm nằm ngoài CI, "nới" sẽ làm cận dịch sai chiều → dừng thay vì báo sai.
+    """
+    if not lo <= d <= hi:
+        raise ValueError(f"ước lượng điểm {d} nằm ngoài CI [{lo}; {hi}] — không nới theo deff được")
     r = np.sqrt(deff)
     return d - r * (d - lo), d + r * (hi - d)
 
 
 def n_needed(n: int, se: float, d: float, alpha: float, power: float) -> float | None:
-    """PREREG 11.2: số khách cần để phát hiện Δ quan sát được; chỉ khi Δ > 0."""
+    """PREREG 11.2: số khách cần để phát hiện Δ quan sát được; chỉ khi Δ > 0 (không thì None = "không ước lượng")."""
     z = norm.ppf(1 - alpha / 2) + norm.ppf(power)
     return n * (z * se / d) ** 2 if d > 0 else None
 
@@ -136,6 +162,7 @@ def build_masks(scores: pd.DataFrame, key: np.ndarray, budgets: list[float], gat
         top = top_k_mask(scores["dr_learner"].to_numpy(), k, key)
         for r in sorted(set(regions.tolist())):  # chỉ những vùng có khách
             book.add(("region", r, "S"), top & (regions == r))
+            book.add(("region", r, "notS"), ~top & (regions == r))
             book.add(("region", r, "all"), regions == r)
     return book
 
@@ -158,6 +185,7 @@ def delta(tau: np.ndarray, book: MaskBook, a: str, b: str, k: float) -> np.ndarr
 
 
 def summarize(d0: float, d_star: np.ndarray, deffs: list[float]) -> dict:
+    d_star = d_star[np.isfinite(d_star)]  # tập mô tả (đường ngân sách) có thể có NaN nếu một lần rút làm rỗng nhóm
     lo, hi = np.percentile(d_star, [2.5, 97.5])
     out = {"d": d0, "lo": lo, "hi": hi, "se": float(d_star.std(ddof=1)), "p": p_boot(d_star),
            "verdict": verdict(lo, hi)}
@@ -267,26 +295,39 @@ def write_report(path: Path, r: dict) -> None:
         "",
         "## 1. So sánh chính (PREREG mục 4)",
         f"**{MODELS[main['a']]} top {main['k']:.0%} so với chọn ngẫu nhiên {main['k']:.0%}: "
-        f"Δ = {f(main['d'])}, CI 95% [{f(main['lo'])}; {f(main['hi'])}] → {main['verdict'].upper()}"
-        + (f" ({'VỮNG' if d4[0] > 0 else 'KHÔNG VỮNG'} ở deff = 4)" if main["verdict"] == "thắng" else "") + ".**",
+        f"Δ = {f(main['d'])}, CI 95% [{f(main['lo'])}; {f(main['hi'])}] → {main['verdict'].upper()}.**",
+        "",
+        # câu bắt buộc theo PREREG 11.1
+        *([f"**{'Thắng vững' if d4[0] > 0 else 'Thắng theo CI theo dòng, nhưng không vững nếu dòng không độc lập'}** "
+           f"(cận dưới ở deff = 4: {f(d4[0])}; PREREG 11.1)."] if main["verdict"] == "thắng" else []),
         "",
         "| deff | CI 95% |",
         "|---:|---:|",
         *[f"| {d:g}{' (theo dòng)' if d == 1 else ''} | [{f(lo)}; {f(hi)}] |" for d, (lo, hi) in main["deff"].items()],
         "",
         f"- SE bootstrap {f(main['se'])}; p {pfmt(main['p'])}.",
-        *([f"- Không phân biệt được: cần khoảng **{r['n_need_main']:,.0f}** khách (power 80%) để phát hiện Δ = {f(main['d'])}."]
-          if r["n_need_main"] else []),
+        f"- Tỷ số τ̂(S) / τ̂(toàn RCT) = {r['ratio']:.2f}, CI 95% [{r['ratio_lo']:.2f}; {r['ratio_hi']:.2f}]: số giao dịch "
+        "**tăng thêm** khi chọn theo mô hình gấp chừng này lần chọn ngẫu nhiên cùng ngân sách (mô tả).",
+        *([f"- Không phân biệt được: cần khoảng **{r['n_need_main']:,.0f}** khách (power 80%) để phát hiện Δ = {f(main['d'])}."
+           if r["n_need_main"] else "- Không phân biệt được, Δ ≤ 0: số khách cần → không ước lượng (PREREG 11.2)."]
+          if main["verdict"] == "không phân biệt được" else []),
         "",
         "## 2. So sánh phụ (Holm, PREREG mục 5)",
-        "| # | So sánh | k | Δ | CI 95% | p | p Holm | Bác bỏ ở α = 0,05 | CI ở deff = 4 | p ở deff = 4 (mô tả) |",
-        "|---|---|---:|---:|---:|---:|---:|---|---:|---:|",
+        "| # | So sánh | k | Δ | CI 95% | p | p Holm | Bác bỏ ở α = 0,05 | p ở deff = 4 (mô tả) |",
+        "|---|---|---:|---:|---:|---:|---:|---|---:|",
         *[f"| {c['name']} | {MODELS[c['a']]} vs {'ngẫu nhiên' if c['b'] == 'random' else MODELS[c['b']]} | {c['k']:.0%} | "
           f"{f(c['d'])} | [{f(c['lo'])}; {f(c['hi'])}] | {pfmt(c['p'])} | {c['p_holm']:.3f} | "
-          f"{'có' if c['reject'] else 'không'} | [{f(c['deff'][4][0])}; {f(c['deff'][4][1])}] | {c['p_deff4']:.3f} |"
-          for c in sec],
+          f"{'có' if c['reject'] else 'không'} | {c['p_deff4']:.3f} |" for c in sec],
         "",
-        "CI của so sánh phụ không hiệu chỉnh; kết luận dựa trên cột \"Bác bỏ\".",
+        "CI của so sánh phụ không hiệu chỉnh; kết luận dựa trên cột \"Bác bỏ\". "
+        "\"Không bác bỏ\" nghĩa là **không phân biệt được**, không có nghĩa là hai cách chọn bằng nhau.",
+        "",
+        "**CI của so sánh phụ khi dòng không độc lập (PREREG 11.1):**",
+        "",
+        "| # | " + " | ".join(f"deff {d:g}" for d in r["deffs"]) + " |",
+        "|---|" + "---:|" * len(r["deffs"]),
+        *[f"| {c['name']} | " + " | ".join(f"[{f(c['deff'][d][0])}; {f(c['deff'][d][1])}]" for d in r["deffs"]) + " |"
+          for c in sec],
         "",
         "## 3. Lợi ích theo ngân sách (mô tả; thay đường Qini, PREREG 11.4)",
         "| Ngân sách | " + " | ".join(MODELS[m] for m in MODELS) + " |",
@@ -304,21 +345,28 @@ def write_report(path: Path, r: dict) -> None:
             *[f"| Q{i + 1} | {row['n']:,} | {100 * row['base']:.2f}% | {row['tau']:.2f} | [{row['lo']:.2f}; {row['hi']:.2f}] | "
               f"{row['tau'] / (100 * row['base']):+.0%} |" for i, row in enumerate(g)],
             ""]],
+        "Mô tả, không kiểm định. CI của từng nhóm rộng; lift tương đối của từng nhóm (cột cuối) không có CI và "
+        "có thể khác nhau nhiều (vd nhóm thấp nhất).",
+        "",
         "Hình: `reports/figures/gates.png`.",
         "",
         "## 5. Độ nhạy: bỏ dòng RCT trùng feature với train (PREREG mục 6, 11.2)",
         f"- Bỏ {r['dup']['n_dup']:,} dòng; chọn lại top {main['k']:.0%} trên {r['dup']['n']:,} dòng còn lại.",
         f"- So sánh chính: Δ = {f(r['dup']['d'])}, CI [{f(r['dup']['lo'])}; {f(r['dup']['hi'])}] → {r['dup']['verdict']}.",
+        f"- Bootstrap lại với seed {r['seed']}; số lần bị bỏ vì nhóm rỗng: {r['dup']['dropped']}.",
         "",
         "## 6. Theo vùng propensity của train (ngoài tiền đăng ký, PREREG 11.3)",
         "S = top 30% theo DR-learner trên toàn RCT. Trong mỗi vùng: Δ_vùng = 100·k_vùng·[τ̂(S ∩ vùng) − τ̂(vùng)], "
         "k_vùng = tỷ lệ khách của vùng nằm trong S.",
         "",
-        "| Vùng e_train(x) | Số khách | Tỷ lệ nằm trong S | Δ_vùng | CI 95% |",
-        "|---|---:|---:|---:|---:|",
-        *[f"| {g['label']} | {g['n']:,} | {g['share']:.1%} | {f(g['d'])} | [{f(g['lo'])}; {f(g['hi'])}] |" for g in r["regions"]],
+        "| Vùng e_train(x) | Số khách | Tỷ lệ nằm trong S | Δ_vùng | CI 95% | Uplift trong S − ngoài S (đ%) | CI 95% |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+        *[f"| {g['label']} | {g['n']:,} | {g['share']:.1%} | {f(g['d'])} | [{f(g['lo'])}; {f(g['hi'])}] | "
+          f"{g['in_out']:.2f} | [{g['io_lo']:.2f}; {g['io_hi']:.2f}] |" for g in r["regions"]],
         "",
-        "Chỉ mô tả, không kiểm định.",
+        "Chỉ mô tả, không kiểm định. Các Δ_vùng **không** cộng lại thành Δ tổng: một phần lợi ích đến từ việc S dồn "
+        "vào vùng có uplift cao (phần \"giữa các vùng\"), và k_vùng chênh nhau nhiều nên Δ_vùng của vùng ít được chọn "
+        "bị kéo về 0. Cột cuối (uplift của khách được chọn trừ khách không được chọn, cùng vùng) so được giữa các vùng.",
     ]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -329,12 +377,9 @@ def main(cfg: dict | None = None) -> dict:
     seed, threads = pr["seed"], cfg["duckdb"]["threads"]
     set_seed(seed)
     pq, rep = cfg["paths"]["parquet"], cfg["paths"]["reports"]
-    rct = pd.read_parquet(pq / "rct.parquet", columns=["data_id", "label", "is_treat", *FEATS])
-    scores = pd.read_parquet(pq / "scores_rct.parquet")
-    if not scores.data_id.equals(rct.data_id):
-        raise ValueError("scores_rct.parquet lệch thứ tự hoặc số dòng với rct.parquet — chạy lại make learners")
+    rct, scores = load_rct_scores(pq, ["label", "is_treat", *FEATS])
     y, t = rct.label.to_numpy(float), rct.is_treat.to_numpy(float)
-    key = np.random.default_rng(seed).random(len(rct))  # khoá phá hoà theo thứ tự dòng của rct.parquet
+    key = tie_key(seed, len(rct))
 
     dup = duplicate_ids(pq / "train.parquet", pq / "rct.parquet")
     if len(dup) != ev["expected_duplicates"]:
@@ -381,6 +426,11 @@ def main(cfg: dict | None = None) -> dict:
             gates[m].append({"n": int(book.rows[i].sum()), "base": float(E["base"][i]), "tau": 100 * tau0[i],
                              "lo": lo, "hi": hi})
 
+    # mô tả: "gấp bao nhiêu lần" chọn ngẫu nhiên, kèm CI (cùng các lần rút)
+    i_top, i_all = book.idx((main_r["a"], main_r["k"])), book.idx("all")
+    ratio_b = tau_b[:, i_top] / tau_b[:, i_all]
+    ratio_lo, ratio_hi = np.nanpercentile(ratio_b, [2.5, 97.5])
+
     region_rows = []
     labels = {0: f"e < {lo_c}", 1: f"{lo_c}–{hi_c}", 2: f"e > {hi_c}"}
     for rg in sorted({nm[1] for nm in book.names if nm[0] == "region"}):
@@ -388,8 +438,11 @@ def main(cfg: dict | None = None) -> dict:
         share = book.rows[iS].sum() / book.rows[iA].sum()
         d_b = 100 * share * (tau_b[:, iS] - tau_b[:, iA])
         lo, hi = np.nanpercentile(d_b, [2.5, 97.5])
+        iN = book.idx(("region", rg, "notS"))
+        io_lo, io_hi = np.nanpercentile(100 * (tau_b[:, iS] - tau_b[:, iN]), [2.5, 97.5])
         region_rows.append({"label": labels[rg], "n": int(book.rows[iA].sum()), "share": float(share),
-                            "d": float(100 * share * (tau0[iS] - tau0[iA])), "lo": lo, "hi": hi})
+                            "d": float(100 * share * (tau0[iS] - tau0[iA])), "lo": lo, "hi": hi,
+                            "in_out": float(100 * (tau0[iS] - tau0[iN])), "io_lo": io_lo, "io_hi": io_hi})
 
     print("Độ nhạy: bỏ dòng trùng, chọn lại S, bootstrap lại...", flush=True)
     keep = ~rct.data_id.isin(dup).to_numpy()
@@ -401,16 +454,20 @@ def main(cfg: dict | None = None) -> dict:
 
     r = {"n": E["n"], "n_boot": pr["bootstrap"]["n"], "seed": seed, "dropped": E["dropped"],
          "tau_all": float(tau0[book.idx("all")]), "results": results, "n_need_main": n_need,
+         "ratio": float(tau0[i_top] / tau0[i_all]), "ratio_lo": ratio_lo, "ratio_hi": ratio_hi,
          "budgets": E["budgets"], "curves": curves, "gates": gates, "regions": region_rows,
-         "dup": {"n_dup": len(dup), "n": int(keep.sum()), **s2}}
+         "dup": {"n_dup": len(dup), "n": int(keep.sum()), "dropped": E2["dropped"], **s2}, "deffs": deffs}
 
     rep.mkdir(parents=True, exist_ok=True)
     plot_curves(curves, E["budgets"], {"lo": curves["dr_learner"]["lo4"], "hi": curves["dr_learner"]["hi4"]},
                 pr["primary"]["budget"], rep / "figures" / "budget_curve.png")
     plot_gates(gates, ev["gates_bins"], rep / "figures" / "gates.png")
     write_report(rep / "evaluation.md", r)
-    pd.DataFrame({c["name"]: delta(tau_b, book, c["a"], c["b"], c["k"]) for c in results}).to_parquet(
-        pq / "eval_bootstrap.parquet")
+    k_main = pr["primary"]["budget"]
+    boot_cols = {c["name"]: delta(tau_b, book, c["a"], c["b"], c["k"]) for c in results}
+    # thêm Δ* của từng mô hình so với ngẫu nhiên ở ngân sách chính → Bước 9 có SE đúng cho từng câu hỏi
+    boot_cols.update({f"{m}_vs_random": delta(tau_b, book, m, "random", k_main) for m in MODELS})
+    pd.DataFrame(boot_cols).to_parquet(pq / "eval_bootstrap.parquet")
 
     m4 = main_r["deff"][4]
     print(f"SO SÁNH CHÍNH: Δ = {main_r['d']:.3f} [{main_r['lo']:.3f}; {main_r['hi']:.3f}] → {main_r['verdict']}"

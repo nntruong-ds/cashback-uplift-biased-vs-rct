@@ -24,7 +24,9 @@
 Đọc: ở ngân sách 30% theo DR-learner, tiền hoàn mỗi giao dịch phải nhỏ hơn khoảng **11.8%** lợi nhuận của giao dịch đó. Hình: `reports/figures/break_even.png`.
 
 ## 2. Lãi trên 1.000 khách ở ngân sách 30% (giả định m, c)
-| m (lợi nhuận / giao dịch) | c (hoàn / giao dịch) | c/m | chọn ngẫu nhiên | DR-learner | T-learner | P(mua) | Tốt nhất |
+Các mức m, c được chọn **sau khi** đã thấy điểm hoà vốn ở mục 1; cột cuối là cách chọn có lãi cao nhất **theo ước lượng điểm**, chưa tính độ bất định (CI của từng ô rất rộng, xem mục 3).
+
+| m (lợi nhuận / giao dịch) | c (hoàn / giao dịch) | c/m | chọn ngẫu nhiên | DR-learner | T-learner | P(mua) | Cao nhất (ước lượng điểm) |
 |---:|---:|---:|---:|---:|---:|---:|---|
 | 50.000 đ | 5.000 đ | 10% | 599 đ | 17.995 đ | -30.447 đ | -16.611 đ | DR-learner |
 | 50.000 đ | 10.000 đ | 20% | -54.897 đ | -83.089 đ | -125.646 đ | -153.419 đ | không gửi ai |
@@ -38,7 +40,7 @@
 
 ## 3. Kịch bản minh hoạ: m = 100.000 đ, c = 10.000 đ (c/m = 10%), 1.000.000 khách
 
-c/m = 10% nằm sát điểm hoà vốn của mọi cách chọn (mục 1), nên dấu của lãi đổi theo từng điểm % của c/m. Đây là ví dụ, không phải dự báo.
+c/m = 10% được chọn sau khi đã thấy điểm hoà vốn; nó nằm sát điểm hoà vốn của mọi cách chọn (mục 1), nên dấu của lãi đổi theo từng điểm % của c/m. Đây là ví dụ, không phải dự báo.
 
 | Cách chọn khách (ngân sách 30%) | Lãi | CI 95% |
 |---|---:|---:|
@@ -49,13 +51,15 @@ c/m = 10% nằm sát điểm hoà vốn của mọi cách chọn (mục 1), nên
 
 **Chênh lệch có cặp (cùng các lần rút bootstrap):**
 
-| So sánh | Chênh lãi [CI 95%] | = lợi nhuận từ giao dịch tăng thêm [CI] | + tiền hoàn tiết kiệm được [CI] |
+| So sánh | **Chênh lãi** [CI 95%] | = m × chênh giao dịch tăng thêm [CI] | + c × chênh số người được hoàn có mua [CI] |
 |---|---:|---:|---:|
 | DR-learner − chọn ngẫu nhiên | 34.791.859 đ [-53.326.469 đ; 127.327.388 đ] | 125.966.740 đ [32.861.066 đ; 223.801.996 đ] | -91.174.881 đ [-97.899.152 đ; -84.316.578 đ] |
 | DR-learner − P(mua) | 69.212.758 đ [-17.256.405 đ; 165.760.552 đ] | -2.234.727 đ [-92.149.315 đ; 98.794.428 đ] | 71.447.484 đ [64.447.270 đ; 78.077.184 đ] |
 | P(mua) − chọn ngẫu nhiên | -34.420.899 đ [-140.289.142 đ; 69.198.547 đ] | 128.201.466 đ [18.514.649 đ; 239.268.456 đ] | -162.622.365 đ [-170.191.430 đ; -154.505.563 đ] |
 
-**Ngân sách lãi nhất theo từng cách chọn** (trong các mức đã đánh giá):
+Kết luận phải dựa trên cột **Chênh lãi**. Thành phần thứ hai có CI hẹp gần như tất yếu: chọn theo khả năng mua thì tập được chọn có tỷ lệ mua cao hơn, nên phải hoàn tiền cho nhiều người hơn.
+
+**Ngân sách có lãi cao nhất theo ước lượng điểm** (argmax trên chính dữ liệu đánh giá, không có CI → không dùng để chọn ngân sách):
 
 | Cách chọn | Ngân sách | Lãi |
 |---|---:|---:|

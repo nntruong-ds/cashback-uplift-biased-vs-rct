@@ -210,3 +210,52 @@ Mọi lựa chọn dưới đây được đưa ra **không dùng label RCT**, v
 - Phần thiết kế đợt thử tiếp theo (Bước 9) sẽ đề xuất random **theo khách hàng**, để dữ liệu thử nghiệm sau này dùng được cho việc học.
 
 **Đường Qini:** thông tin giữ nguyên, chỉ đổi cách trình bày. Bước 8 vẽ "lợi ích so với chọn ngẫu nhiên theo ngân sách" (5%–100%), có dải CI 95% từ **cùng** 1.000 lần bootstrap ở 11.2, và có thêm dải ở deff = 4. Đường này là đường Qini đã đổi sang đơn vị "chuyển đổi tăng thêm trên 100 khách". Không vẽ thêm một đường Qini riêng.
+
+### 11.5 Sau Bước 8: bổ sung báo cáo, sửa cách diễn giải, khoá chặt hơn (13/12/2026)
+Mục này được viết **sau** khi đã thấy kết quả Bước 8, trong một lần rà soát lại toàn dự án. **Không đổi** estimand, so sánh, tiêu chí thắng hay bất kỳ con số nào đã báo cho so sánh chính và H2–H5. Chạy lại cho ra đúng các số cũ; `budget_curve.png` và `gates.png` giống hệt từng byte.
+
+**1. Bổ sung phần báo cáo còn thiếu so với 11.1–11.2**
+- CI của H2–H5 ở deff 2, 4, 6. Bản đầu chỉ có deff 4.
+- Số lần bootstrap bị bỏ ở phần độ nhạy bỏ dòng trùng. Kết quả: 0.
+- Thông báo "không ước lượng" khi kết quả không phân biệt được và Δ ≤ 0.
+- Câu nhãn viết đúng chữ của 11.1.
+- Thêm một dòng mô tả: tỷ số τ̂(S) / τ̂(toàn RCT) kèm CI (cùng các lần rút).
+
+**2. Lựa chọn trong code mà 11.2 chưa chốt (ghi lại cho đủ)**
+- CI theo deff được nới riêng từng phía quanh ước lượng điểm.
+- p ở deff 4 suy từ z của p bootstrap, dùng sàn 0,001.
+- GATES báo cho DR-learner và P(mua), kèm lift tương đối (không có CI).
+- Vùng e:
+  - propensity học trên toàn train;
+  - Δ_vùng nhân với k_vùng;
+  - thêm cột *uplift trong S − ngoài S, cùng vùng* (mới, ngoài tiền đăng ký).
+- Các tập của đường ngân sách không tham gia luật bỏ lần rút.
+- z = 2,8016.
+
+**3. Sửa cách diễn giải (không đổi số)**
+- **Deff.** 11.1 gọi khoảng 3,4–5,6 là "cận trên" của deff cho biến kết quả. Đúng hơn, đó là một **chỉ báo**, vì ba lý do:
+  - nó chỉ là cận trên nếu tương quan của biến kết quả trong cụm không lớn hơn của feature;
+  - z² có thể bị thổi lên nếu voucher được gán phụ thuộc feature;
+  - 82 feature tương quan với nhau nên ước lượng nhiễu.
+
+  "5,6 lần" là gấp 5,6 lần về phương sai, tức khoảng 2,4 lần về sai số chuẩn.
+- **H2.** "Không bác bỏ" nghĩa là **không phân biệt được**, không phải tương đương. RCT này không đủ lực để thấy chênh lệch dưới khoảng 0,13 / 100 khách.
+- **Placebo (mục 7.3).** Placebo chỉ kiểm **cách tính τ̂**. Nó không phát hiện được điểm số rò rỉ thông tin, vì khi S cố định thì Δ placebo luôn quanh 0. Có test minh hoạ giới hạn này.
+- **Thời điểm chọn thiết kế.** So sánh chính và k = 30% được chọn sau khi đã xem số thăm dò trên **cùng** RCT (mục 10). Vì vậy lần chạy cuối là kiểm lại một quy trình đã cố định trên cùng dữ liệu, **không phải xác nhận mù**.
+- **Thời điểm của 11.1–11.4.** Các mục này được viết **sau** khi đã thấy ATE của RCT (Bước 5), và **trước** đánh giá policy (Bước 8).
+
+**4. Bước 9–11 (mô tả, làm sau khi đã có kết quả)**
+- Mục tiêu Δ, kịch bản tiền (m = 100.000 đ, c = 10.000 đ), lưới m × c và "ngân sách lãi nhất" đều là lựa chọn **sau khi** thấy kết quả.
+- Cỡ mẫu cho câu hỏi "P(mua) có hơn ngẫu nhiên" phải dùng SE của chính so sánh đó (0,0548). Bản đầu dùng nhầm SE của DR-learner (0,047), nên ghi khoảng 200 nghìn khách thay vì khoảng 260 nghìn (50/50). Thêm kịch bản Δ thận trọng 0,08: khoảng 670 nghìn.
+
+**5. Khoá chặt hơn**
+- `check_frozen` kiểm mục 11 hiện tại phải **bắt đầu** bằng đúng mục 11 của commit `9f11b1f`, tức chỉ được ghi thêm ở cuối. Mục này (11.5) được ghi thêm ở cuối vì lý do đó.
+- `locked_config` kiểm hai số mà 11.2 chốt bằng chữ: `placebo.n_perm` = 200 và `evaluate.expected_duplicates` = 4.388.
+- Khi bản clone không có đủ lịch sử git, code báo lỗi rõ ràng.
+
+**6. `evaluate.py` được sửa sau khi chạy**
+- Chỉ sửa phần báo cáo (mục 1, 2) và cấu trúc code:
+  - `arm_rates` và `bootstrap_rates` dùng chung cho Bước 8 và 11;
+  - `tie_key` và `load_rct_scores` dùng chung cho mọi bước.
+- Lưu thêm Δ\* của từng mô hình so với ngẫu nhiên ở ngân sách chính, cho Bước 9.
+- Các con số đã báo không đổi.

@@ -19,14 +19,16 @@
 | H5: DR-learner vs ngẫu nhiên, 50% | 0.097 | 0.043 | 0.122 | 0.172 | 0.243 | 0.80 |
 
 - Nếu Δ thật đúng bằng Δ quan sát của so sánh chính (0.126), một RCT y hệt chỉ có khoảng **76%** cơ hội ra "thắng" (deff 1), và 26% ở deff = 4.
-  Đây **không** phải "power quan sát" để biện minh kết quả; nó là con số lập kế hoạch cho lần thử sau.
+  ⚠️ Đây **chính là** "power quan sát" (tính từ chính Δ vừa đo): nó chỉ là cách viết lại của p-value, không phải bằng chứng kết quả đáng tin. Chỉ dùng để minh hoạ "nếu hiệu ứng thật đúng bằng chừng này" — và vì Δ được báo là do nó vừa đủ có ý nghĩa, hiệu ứng thật nhiều khả năng **nhỏ hơn**.
 
 ## 3. Cần bao nhiêu khách cho đợt thử tiếp theo
-Suy từ SE đo được: n_mới = n · (z·SE/Δ)² · [p(1−p) hiện tại / p(1−p) mới] · deff. Hai câu hỏi đáng thử, mỗi câu một mục tiêu Δ:
+Suy từ SE đo được **của đúng so sánh sẽ thử**: n_mới = n · (z·SE/Δ)² · [p(1−p) hiện tại / p(1−p) mới] · deff. Các mục tiêu Δ là **giả định chọn sau khi thấy kết quả**: Δ quan sát (lạc quan) và một Δ thận trọng nhỏ hơn.
 
 | Câu hỏi | Δ muốn thấy | SE tham chiếu | 50/50 | 50/50, deff 4 | 85/15 | 85/15, deff 4 | 90/10 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Chọn theo mô hình có hơn ngẫu nhiên, **vững cả khi gán theo cụm**? | 0.126 | chính | 201 nghìn | 805 nghìn | 395 nghìn | 1.58 triệu | 559 nghìn |
+| **P(mua)** top 30% có hơn ngẫu nhiên? (câu hỏi đề xuất; Δ = Δ quan sát của P(mua)) | 0.128 | P(mua) vs ngẫu nhiên | 260 nghìn | 1.04 triệu | 509 nghìn | 2.04 triệu | 721 nghìn |
+| Như trên, Δ thận trọng = 0.08 (giả định) | 0.080 | P(mua) vs ngẫu nhiên | 667 nghìn | 2.67 triệu | 1.31 triệu | 5.23 triệu | 1.85 triệu |
+| DR-learner top 30% có hơn ngẫu nhiên? (Δ = Δ quan sát) | 0.126 | chính | 201 nghìn | 805 nghìn | 395 nghìn | 1.58 triệu | 559 nghìn |
 | Uplift có hơn P(mua) 0.05 / 100 khách? | 0.050 | H2 | 1.31 triệu | 5.25 triệu | 2.57 triệu | 10.30 triệu | 3.65 triệu |
 | Uplift có hơn P(mua) 0.03 / 100 khách? | 0.030 | H2 | 3.65 triệu | 14.59 triệu | 7.15 triệu | 28.61 triệu | 10.13 triệu |
 

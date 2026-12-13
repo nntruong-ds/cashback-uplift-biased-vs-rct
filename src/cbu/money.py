@@ -20,30 +20,11 @@ import numpy as np
 import pandas as pd
 
 from cbu.config import set_seed
-from cbu.learners import MODELS, top_k_mask
+from cbu.evaluate import arm_rates, bootstrap_rates  # cùng công thức, cùng cách rút với Bước 8
+from cbu.learners import MODELS, load_rct_scores, tie_key, top_k_mask
 from cbu.prereg import locked_config
 
 POLICIES = {"random": "chọn ngẫu nhiên", **MODELS}
-
-
-def arm_rates(masks: np.ndarray, y: np.ndarray, t: np.ndarray, w: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Tỷ lệ mua của người nhận (Y1) và người không nhận (Y0) trong từng tập, có trọng số w."""
-    v = np.column_stack([w * t * y, w * t, w * (1 - t) * y, w * (1 - t)])
-    s = masks @ v
-    return s[:, 0] / s[:, 1], s[:, 2] / s[:, 3]
-
-
-def bootstrap_rates(masks, y, t, n_boot: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
-    """Cùng cách rút của Bước 8 (trong từng nhóm, nhóm nhận trước, cùng seed) → cùng các "thế giới giả định"."""
-    rng = np.random.default_rng(seed)
-    it, ic = np.flatnonzero(t == 1), np.flatnonzero(t == 0)
-    y1, y0 = np.empty((n_boot, masks.shape[0])), np.empty((n_boot, masks.shape[0]))
-    w = np.zeros(len(y))
-    for b in range(n_boot):
-        w[it] = np.bincount(rng.integers(0, len(it), len(it)), minlength=len(it))
-        w[ic] = np.bincount(rng.integers(0, len(ic), len(ic)), minlength=len(ic))
-        y1[b], y0[b] = arm_rates(masks, y, t, w)
-    return y1, y0
 
 
 def break_even(y1, y0):
@@ -57,7 +38,7 @@ def profit_per100(y1, y0, k: float, m: float, c: float):
 
 
 def ci(a) -> tuple[float, float]:
-    lo, hi = np.percentile(a, [2.5, 97.5])
+    lo, hi = np.nanpercentile(a, [2.5, 97.5])  # bỏ qua lần rút làm rỗng một nhóm (nếu có), thay vì trả NaN
     return float(lo), float(hi)
 
 
@@ -121,8 +102,11 @@ def write_report(path: Path, r: dict) -> None:
         "Hình: `reports/figures/break_even.png`.",
         "",
         f"## 2. Lãi trên 1.000 khách ở ngân sách {k:.0%} (giả định m, c)",
+        "Các mức m, c được chọn **sau khi** đã thấy điểm hoà vốn ở mục 1; cột cuối là cách chọn có lãi cao nhất "
+        "**theo ước lượng điểm**, chưa tính độ bất định (CI của từng ô rất rộng, xem mục 3).",
+        "",
         "| m (lợi nhuận / giao dịch) | c (hoàn / giao dịch) | c/m | " + " | ".join(POLICIES[p] for p in r["policies"]) +
-        " | Tốt nhất |",
+        " | Cao nhất (ước lượng điểm) |",
         "|---:|---:|---:|" + "---:|" * len(r["policies"]) + "---|",
         *[f"| {vnd(g['m'])} | {vnd(g['c'])} | {g['c'] / g['m']:.0%} | " +
           " | ".join(vnd(g['profit'][p]) for p in r["policies"]) +
@@ -131,8 +115,8 @@ def write_report(path: Path, r: dict) -> None:
         f"## 3. Kịch bản minh hoạ: m = {vnd(sc['margin_vnd'])}, c = {vnd(sc['cashback_vnd'])} "
         f"(c/m = {sc['cashback_vnd'] / sc['margin_vnd']:.0%}), {vnd(sc['customers'])[:-2]} khách",
         "",
-        "c/m = 10% nằm sát điểm hoà vốn của mọi cách chọn (mục 1), nên dấu của lãi đổi theo từng điểm % của c/m. "
-        "Đây là ví dụ, không phải dự báo.",
+        "c/m = 10% được chọn sau khi đã thấy điểm hoà vốn; nó nằm sát điểm hoà vốn của mọi cách chọn (mục 1), "
+        "nên dấu của lãi đổi theo từng điểm % của c/m. Đây là ví dụ, không phải dự báo.",
         "",
         "| Cách chọn khách (ngân sách 30%) | Lãi | CI 95% |",
         "|---|---:|---:|",
@@ -140,13 +124,17 @@ def write_report(path: Path, r: dict) -> None:
         "",
         "**Chênh lệch có cặp (cùng các lần rút bootstrap):**",
         "",
-        "| So sánh | Chênh lãi [CI 95%] | = lợi nhuận từ giao dịch tăng thêm [CI] | + tiền hoàn tiết kiệm được [CI] |",
+        "| So sánh | **Chênh lãi** [CI 95%] | = m × chênh giao dịch tăng thêm [CI] | + c × chênh số người được hoàn có mua [CI] |",
         "|---|---:|---:|---:|",
         *[f"| {d['label']} | {vnd(d['d'])} [{vnd(d['lo'])}; {vnd(d['hi'])}] | {vnd(d['gain'])} "
           f"[{vnd(d['gain_ci'][0])}; {vnd(d['gain_ci'][1])}] | {vnd(d['saved'])} [{vnd(d['saved_ci'][0])}; {vnd(d['saved_ci'][1])}] |"
           for d in r["diffs"]],
         "",
-        "**Ngân sách lãi nhất theo từng cách chọn** (trong các mức đã đánh giá):",
+        "Kết luận phải dựa trên cột **Chênh lãi**. Thành phần thứ hai có CI hẹp gần như tất yếu: chọn theo khả năng mua "
+        "thì tập được chọn có tỷ lệ mua cao hơn, nên phải hoàn tiền cho nhiều người hơn.",
+        "",
+        "**Ngân sách có lãi cao nhất theo ước lượng điểm** (argmax trên chính dữ liệu đánh giá, không có CI → "
+        "không dùng để chọn ngân sách):",
         "",
         "| Cách chọn | Ngân sách | Lãi |",
         "|---|---:|---:|",
@@ -168,12 +156,9 @@ def main(cfg: dict | None = None) -> dict:
     seed, k = pr["seed"], pr["primary"]["budget"]
     set_seed(seed)
     pq, rep = cfg["paths"]["parquet"], cfg["paths"]["reports"]
-    rct = pd.read_parquet(pq / "rct.parquet", columns=["data_id", "label", "is_treat"])
-    scores = pd.read_parquet(pq / "scores_rct.parquet")
-    if not scores.data_id.equals(rct.data_id):
-        raise ValueError("scores_rct.parquet lệch với rct.parquet — chạy lại make learners")
+    rct, scores = load_rct_scores(pq, ["label", "is_treat"])
     y, t = rct.label.to_numpy(float), rct.is_treat.to_numpy(float)
-    key = np.random.default_rng(seed).random(len(y))  # cùng khoá phá hoà với Bước 8
+    key = tie_key(seed, len(y))  # cùng khoá phá hoà với Bước 8 → cùng các tập S
     budgets = sorted(set(mo["budgets"]) | {k})
 
     # tập khách: "random" = toàn RCT (chọn ngẫu nhiên k khách thì Y1, Y0 kỳ vọng bằng toàn RCT)
@@ -192,7 +177,7 @@ def main(cfg: dict | None = None) -> dict:
         cols = [idx[(p, b)] for b in budgets]
         be_b = break_even(y1b[:, cols], y0b[:, cols])
         curves[p] = {"be": break_even(y1[cols], y0[cols]).tolist(),
-                     "lo": np.percentile(be_b, 2.5, axis=0).tolist(), "hi": np.percentile(be_b, 97.5, axis=0).tolist()}
+                     "lo": np.nanpercentile(be_b, 2.5, axis=0).tolist(), "hi": np.nanpercentile(be_b, 97.5, axis=0).tolist()}
 
     grid = []
     for m in mo["margin_vnd"]:

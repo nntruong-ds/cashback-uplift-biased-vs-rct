@@ -45,6 +45,26 @@ def holdout_split(y: np.ndarray, t: np.ndarray, frac: float, seed: int) -> tuple
     return train_test_split(np.arange(len(y)), test_size=frac, stratify=2 * t + y, random_state=seed)
 
 
+def tie_key(seed: int, n: int) -> np.ndarray:
+    """Khoá phá hoà dùng chung (PREREG mục 3, 11.2): default_rng(seed).random(n) theo THỨ TỰ DÒNG của bảng.
+
+    Mọi bước chọn top k trên RCT (6, 8, 9, 10, 11) gọi đúng hàm này → cùng một tập S ở mọi nơi.
+    """
+    return np.random.default_rng(seed).random(n)
+
+
+def load_rct_scores(pq: Path, columns: list[str]) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Đọc rct.parquet (các cột yêu cầu) và scores_rct.parquet, kiểm hai bảng cùng thứ tự và số dòng.
+
+    .equals (không dùng ==) để lệch số dòng cũng báo bằng thông báo dễ hiểu.
+    """
+    rct = pd.read_parquet(pq / "rct.parquet", columns=["data_id", *columns])
+    scores = pd.read_parquet(pq / "scores_rct.parquet")
+    if not scores.data_id.equals(rct.data_id):
+        raise ValueError("scores_rct.parquet lệch thứ tự hoặc số dòng với rct.parquet — chạy lại make learners")
+    return rct, scores
+
+
 def top_k_mask(score: np.ndarray, k: float, key: np.ndarray) -> np.ndarray:
     """Chọn floor(k·n + 0,5) dòng điểm cao nhất (PREREG 11.2); cùng điểm thì xếp theo khoá ngẫu nhiên `key`.
 
@@ -237,7 +257,7 @@ def main(cfg: dict | None = None) -> dict:
     p1, p0 = aipw_pseudo(y[fit], t[fit], np.clip(e_f, *clip), mu0_f, mu1_f)
     phi_f = p1 - p0
 
-    key_ho = np.random.default_rng(seed).random(len(ho))
+    key_ho = tie_key(seed, len(ho))
     cfgs = config_grid(L["grid"], L["fixed"], pr["max_configs_per_model"])
 
     def gain_metric(s):
@@ -272,7 +292,7 @@ def main(cfg: dict | None = None) -> dict:
                            "t_learner": score_t(tl, x_rct), "p_buy": pb.predict_proba(x_rct)[:, 1]})
 
     pairs = [("dr_learner", "p_buy"), ("dr_learner", "t_learner"), ("t_learner", "p_buy")]
-    key_rct = np.random.default_rng(seed).random(len(rct))
+    key_rct = tie_key(seed, len(rct))
     top = {m: top_k_mask(scores[m].to_numpy(), k, key_rct) for m in MODELS}
     budgets = L["curve_budgets"]
     r = {"seed": seed, "k": k, "clip": clip, "n_fit": len(fit), "n_ho": len(ho), "grid": L["grid"],
